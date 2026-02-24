@@ -29,6 +29,7 @@ export default function DashboardPage() {
           getMyOrders(),
           getPersonalizedOffer(),
         ]);
+        
         setOrders(oRes.data.orders || []);
         setOffer(ofRes.data.offer);
       } catch {

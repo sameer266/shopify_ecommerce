@@ -1,14 +1,17 @@
 /**
  * cartStore.js
  *
- * Manages cart state using the Shopify Storefront Cart API.
- * The cart lives in Shopify — we only cache the cart ID in localStorage
- * so the cart persists across page reloads without duplicate state.
- *
- * Flow:
- *   First addItem → createCart() in Shopify → save cartId to localStorage
- *   Next addItem  → addToCart(cartId, ...) using saved cartId
- *   Page reload   → loadCart(cartId) from Shopify on mount
+ * State shape:
+ *   cartId            – Shopify cart GID (persisted to localStorage)
+ *   items             – [{ lineId, quantity, product }]  ← lineId used for remove/update
+ *   subtotal          – pre-discount total (from Shopify)
+ *   total             – post-discount total (from Shopify)
+ *   discountCodes     – ['CODE'] — codes Shopify confirmed as applicable
+ *   appliedDiscountData – { code, discountType, value } from backend validation
+ *                         persisted to localStorage so it survives page reload
+ *   checkoutUrl       – Shopify hosted checkout URL
+ *   isOpen            – cart drawer open state
+ *   loading           – mutation in flight
  */
 
 import { create } from 'zustand';
@@ -19,34 +22,41 @@ import {
   updateCartLine,
   removeFromCart,
   applyDiscountCode,
+  clearDiscountCodes,
 } from '../api/shopifyApi';
 
-const CART_ID_KEY = 'shopify_cart_id';
+const CART_ID_KEY      = 'shopify_cart_id';
+const DISCOUNT_DATA_KEY = 'shopify_discount_data';
+
+const loadDiscountData = () => {
+  try { return JSON.parse(localStorage.getItem(DISCOUNT_DATA_KEY)) || null; }
+  catch { return null; }
+};
 
 const useCartStore = create((set, get) => ({
-  // ─── State ────────────────────────────────────────────────
-  cartId:      localStorage.getItem(CART_ID_KEY) || null,
-  checkoutUrl: null,
-  items:       [],        // normalized cart lines from Shopify
-  subtotal:    0,
-  total:       0,
-  currency:    'USD',
-  discountCodes: [],
-  isOpen:      false,
-  loading:     false,
+  // ─── State ───────────────────────────────────────────────
+  cartId:             localStorage.getItem(CART_ID_KEY) || null,
+  checkoutUrl:        null,
+  items:              [],
+  subtotal:           0,
+  total:              0,
+  currency:           'USD',
+  discountCodes:      [],
+  appliedDiscountData: loadDiscountData(),  // { code, discountType, value }
+  isOpen:             false,
+  loading:            false,
 
-  // ─── Drawer ───────────────────────────────────────────────
+  // ─── Drawer ──────────────────────────────────────────────
   openCart:  () => set({ isOpen: true }),
   closeCart: () => set({ isOpen: false }),
 
-  // ─── Load existing cart from Shopify on app start ─────────
+  // ─── Load existing Shopify cart on mount ─────────────────
   loadCart: async () => {
     const cartId = get().cartId;
     if (!cartId) return;
     try {
       const cart = await fetchCart(cartId);
       if (!cart) {
-        // Cart expired in Shopify — reset
         localStorage.removeItem(CART_ID_KEY);
         set({ cartId: null, items: [], subtotal: 0, total: 0 });
         return;
@@ -60,39 +70,36 @@ const useCartStore = create((set, get) => ({
         discountCodes: cart.discountCodes,
       });
     } catch {
-      // Cart may have expired — silently reset
       localStorage.removeItem(CART_ID_KEY);
       set({ cartId: null, items: [] });
     }
   },
 
-  // ─── Add product to cart ──────────────────────────────────
+  // ─── addItem ─────────────────────────────────────────────
   // product must have `variantId` (Shopify ProductVariant GID)
   addItem: async (product, quantity = 1) => {
     if (!product.variantId) {
-      console.error('addItem: product is missing variantId', product);
+      console.error('[cartStore] addItem: product missing variantId', product);
       return;
     }
     set({ loading: true });
     try {
-      const line = { merchandiseId: product.variantId, quantity };
-      let cart;
-
+      const line   = { merchandiseId: product.variantId, quantity };
       const cartId = get().cartId;
+      let cart;
       if (!cartId) {
-        // First item — create a brand new Shopify cart
         cart = await createCart([line]);
         localStorage.setItem(CART_ID_KEY, cart.id);
         set({ cartId: cart.id });
       } else {
         cart = await addToCart(cartId, [line]);
       }
-
       set({
         items:         cart.items,
         checkoutUrl:   cart.checkoutUrl,
         subtotal:      cart.subtotal,
         total:         cart.total,
+        currency:      cart.currency,
         discountCodes: cart.discountCodes,
         loading:       false,
       });
@@ -102,90 +109,105 @@ const useCartStore = create((set, get) => ({
     }
   },
 
-  // ─── Update quantity of a line ────────────────────────────
-  // lineId is node.id from the cart lines (not variantId)
+  // ─── updateQuantity ──────────────────────────────────────
+  // lineId = cart line GID (node.id from Shopify cart lines)
   updateQuantity: async (lineId, quantity) => {
     const cartId = get().cartId;
-    if (!cartId) return;
-
+    if (!cartId || !lineId) return;
     if (quantity < 1) return get().removeItem(lineId);
-
     set({ loading: true });
     try {
       const cart = await updateCartLine(cartId, lineId, quantity);
-      set({
-        items:    cart.items,
-        subtotal: cart.subtotal,
-        total:    cart.total,
-        loading:  false,
-      });
+      set({ items: cart.items, subtotal: cart.subtotal, total: cart.total, loading: false });
     } catch (err) {
       set({ loading: false });
       throw err;
     }
   },
 
-  // ─── Remove a line from cart ──────────────────────────────
+  // ─── removeItem ──────────────────────────────────────────
+  // lineId = cart line GID  (NOT product id / variantId)
   removeItem: async (lineId) => {
     const cartId = get().cartId;
-    if (!cartId) return;
-
+    if (!cartId || !lineId) return;
     set({ loading: true });
     try {
       const cart = await removeFromCart(cartId, [lineId]);
-      set({
-        items:    cart.items,
-        subtotal: cart.subtotal,
-        total:    cart.total,
-        loading:  false,
-      });
+      set({ items: cart.items, subtotal: cart.subtotal, total: cart.total, loading: false });
     } catch (err) {
       set({ loading: false });
       throw err;
     }
   },
 
-  // ─── Apply a discount code ────────────────────────────────
-  applyDiscount: async (code) => {
+  // ─── applyDiscount ───────────────────────────────────────
+  // code        – discount code string
+  // discountData – { code, discountType, value } from backend validation
+  //               stored in localStorage so it survives page reload
+  applyDiscount: async (code, discountData = null) => {
     const cartId = get().cartId;
     if (!cartId) throw new Error('No active cart');
+    const cart    = await applyDiscountCode(cartId, code);
+    const applied = cart.discountCodes;          // codes Shopify confirmed
+    const wasApplied = applied.includes(code);
 
-    const cart = await applyDiscountCode(cartId, code);
-    const applied = cart.discountCodes;
-
+    if (wasApplied && discountData) {
+      localStorage.setItem(DISCOUNT_DATA_KEY, JSON.stringify(discountData));
+    }
     set({
-      items:         cart.items,
-      subtotal:      cart.subtotal,
-      total:         cart.total,
-      discountCodes: applied,
+      items:               cart.items,
+      subtotal:            cart.subtotal,
+      total:               cart.total,
+      discountCodes:       applied,
+      appliedDiscountData: wasApplied ? discountData : get().appliedDiscountData,
     });
-
-    // Return whether the code was actually applied
-    return applied.includes(code);
+    return wasApplied;
   },
 
-  // ─── Clear cart (after order placed) ─────────────────────
+  // ─── removeDiscount ──────────────────────────────────────
+  // Clears discount codes from Shopify cart and wipes stored data
+  removeDiscount: async () => {
+    const cartId = get().cartId;
+    localStorage.removeItem(DISCOUNT_DATA_KEY);
+    if (!cartId) {
+      set({ discountCodes: [], appliedDiscountData: null });
+      return;
+    }
+    try {
+      const cart = await clearDiscountCodes(cartId);
+      set({
+        items:               cart.items,
+        subtotal:            cart.subtotal,
+        total:               cart.total,
+        discountCodes:       [],
+        appliedDiscountData: null,
+      });
+    } catch {
+      // Even on error, clear UI state
+      set({ discountCodes: [], appliedDiscountData: null });
+    }
+  },
+
+  // ─── clearCart ───────────────────────────────────────────
   clearCart: () => {
     localStorage.removeItem(CART_ID_KEY);
+    localStorage.removeItem(DISCOUNT_DATA_KEY);
     set({
-      cartId:      null,
-      checkoutUrl: null,
-      items:       [],
-      subtotal:    0,
-      total:       0,
-      discountCodes: [],
+      cartId:              null,
+      checkoutUrl:         null,
+      items:               [],
+      subtotal:            0,
+      total:               0,
+      discountCodes:       [],
+      appliedDiscountData: null,
     });
   },
 
-  // ─── Merge guest cart after login ─────────────────────────
-  // After login, the same Shopify cart is reused because
-  // the cartId is already stored in localStorage.
-  // Just reload from Shopify to refresh the UI.
-  mergeCart: async () => {
-    await get().loadCart();
-  },
+  // ─── mergeCart — called after login ──────────────────────
+  // Same Shopify cart (cartId in localStorage) is reused across sessions.
+  mergeCart: async () => { await get().loadCart(); },
 
-  // ─── Helpers ──────────────────────────────────────────────
+  // ─── Helpers ─────────────────────────────────────────────
   get itemCount() {
     return get().items.reduce((s, i) => s + i.quantity, 0);
   },

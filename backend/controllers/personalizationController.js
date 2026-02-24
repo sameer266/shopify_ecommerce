@@ -26,18 +26,42 @@ const guestRecommendations = async (req, res, next) => {
 const personalizedOffer = async (req, res, next) => {
   try {
     const customer = await Customer.findById(req.user._id);
-    const offer = await getPersonalizedOffer(customer);
+    const offers = await getPersonalizedOffer(customer); // returns array
+
+    if (!offers || offers.length === 0) {
+      return res.json({
+        success: true,
+        customerType: customer.customerType,
+        offer: null
+      });
+    };
+
+ 
+    // Map offers to a standard format
+    const formattedOffers = offers.map((item) => {
+     
+      if (item.shopifyProductId) {
+        return {
+          shopifyProductId: item.shopifyProductId,
+          name: item.name,
+          price: item.price,
+          discount: item.discount
+        };
+      }
+
+     
+      return {
+        code: item.code || item.name,
+        discountType: item.discountType,
+        value: item.value,
+        endDate: item.endDate
+      };
+    });
+
     res.json({
       success: true,
       customerType: customer.customerType,
-      offer: offer
-        ? {
-            code: offer.code || offer.name,
-            discountType: offer.discountType,
-            value: offer.value,
-            endDate: offer.endDate
-          }
-        : null
+      offer: formattedOffers
     });
   } catch (err) {
     next(err);

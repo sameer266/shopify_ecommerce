@@ -17,9 +17,7 @@ connectDB();
 
 const app = express();
 
-// ─── 1. CORS MUST BE FIRST ────────────────────────────────────────────────────
-// Bug fix: cors() was after helmet(). Helmet blocks cross-origin requests before
-// CORS can allow them. CORS must run FIRST so the browser gets the right headers.
+// ─── 1. CORS — must be first, before helmet ─────────────────────────────────
 // app.use(
 //   cors({
 //     origin: process.env.CLIENT_ORIGIN || 'http://localhost:3000',
@@ -37,7 +35,7 @@ app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(
   express.json({
     verify: (req, _res, buf) => {
-      if (req.originalUrl.startsWith('/api/webhooks')) {
+      if (req.originalUrl.startsWith('/webhook')) {
         req.rawBody = buf.toString('utf8');
       }
     },
@@ -73,7 +71,8 @@ app.use('/api/alerts',          require('./routers/alertRoutes'));
 app.use('/api/sync',            require('./routers/syncRoutes'));
 app.use('/api/personalization', require('./routers/personalizationRoutes'));
 app.use('/api/analytics',     require('./routers/analyticsRoutes'));
-app.use('/api/webhooks',        require('./routers/webhookRoutes'));
+app.use('/api/checkout',      require('./routers/checkoutRoutes'));
+app.use('/webhook',        require('./routers/webhookRoutes'));
 
 // ─── Error handlers ───────────────────────────────────────────────────────────
 app.use(notFound);

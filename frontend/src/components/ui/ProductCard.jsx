@@ -1,9 +1,11 @@
 import { Link } from 'react-router-dom';
 import { HiOutlineShoppingBag } from 'react-icons/hi';
 import useCartStore from '../../store/cartStore';
+import DiscountBadge from './DiscountBadge';
 import toast from 'react-hot-toast';
 
-export default function ProductCard({ product }) {
+// discounts: array of discount objects that specifically apply to this product
+export default function ProductCard({ product, discounts = [] }) {
   const { addItem, openCart, loading } = useCartStore();
 
   const handleAdd = async (e) => {
@@ -19,10 +21,9 @@ export default function ProductCard({ product }) {
 
   const isOutOfStock = !product.availableForSale || product.stock === 0;
 
-  // product.handle is always present because:
-  //  - Shopify products have it natively
-  //  - Backend recommendation products are resolved through fetchProductsByShopifyIds
-  //    before being passed to this component (see ProductsPage)
+  // Show up to 2 discount badges on the card to keep it tidy
+  const visibleDiscounts = discounts.slice(0, 2);
+
   return (
     <Link
       to={`/products/${product.handle}`}
@@ -42,40 +43,71 @@ export default function ProductCard({ product }) {
           </div>
         )}
 
+        {/* Out of stock badge */}
         {isOutOfStock && (
           <span className="absolute top-2 left-2 text-xs font-semibold bg-red-500 text-white px-2 py-0.5 rounded-full">
             Out of Stock
           </span>
         )}
+
+        {/* Product-specific discount badges — top-right corner of image */}
+        {!isOutOfStock && visibleDiscounts.length > 0 && (
+          <div className="absolute top-2 right-2 flex flex-col gap-1 items-end">
+            {visibleDiscounts.map(d => (
+              <DiscountBadge key={d._id} discount={d} />
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Info */}
-      <div className="p-4 flex flex-col flex-1 gap-2">
-        <p className="text-xs text-slate-400 uppercase tracking-wide truncate">
-          {product.vendor || product.tags?.[0] || 'Product'}
-        </p>
-        <h3 className="text-sm font-semibold text-slate-800 line-clamp-2 leading-snug">
-          {product.name}
-        </h3>
+   <div className="p-4 flex flex-col flex-1 gap-2">
+  <p className="text-xs text-slate-400 uppercase tracking-wide truncate">
+    {product.vendor || product.tags?.[0] || 'Product'}
+  </p>
 
-        <div className="flex items-center justify-between mt-auto pt-2">
-          <span className="text-base font-bold text-slate-900">
-            {product.currency} {product.price.toFixed(2)}
+  <h3 className="text-sm font-semibold text-slate-800 line-clamp-2 leading-snug">
+    {product.name}
+  </h3>
+
+  {/* Structured Discount Code Section */}
+  {!isOutOfStock && visibleDiscounts.length > 0 && (
+    <div className="mt-1 space-y-1">
+      {visibleDiscounts.map((d) => (
+        <div
+          key={d._id}
+          className="bg-slate-50 border border-slate-200 rounded-md px-3 py-1.5"
+        >
+          <span className="text-xs text-slate-500 font-medium">
+            Code:
+          </span>{' '}
+          <span className="text-xs font-semibold text-indigo-600">
+            {d.code || d.name}
           </span>
-          <button
-            onClick={handleAdd}
-            disabled={isOutOfStock || loading}
-            className={`p-2 rounded-lg text-white transition-colors ${
-              isOutOfStock || loading
-                ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                : 'bg-indigo-600 hover:bg-indigo-700 active:scale-95'
-            }`}
-            aria-label="Add to cart"
-          >
-            <HiOutlineShoppingBag size={16} />
-          </button>
         </div>
-      </div>
+      ))}
+    </div>
+  )}
+
+  <div className="flex items-center justify-between mt-auto pt-2">
+    <span className="text-base font-bold text-slate-900">
+      NPR {product.price.toFixed(2)}
+    </span>
+
+    <button
+      onClick={handleAdd}
+      disabled={isOutOfStock || loading}
+      className={`p-2 rounded-lg text-white transition-colors ${
+        isOutOfStock || loading
+          ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+          : 'bg-indigo-600 hover:bg-indigo-700 active:scale-95'
+      }`}
+      aria-label="Add to cart"
+    >
+      <HiOutlineShoppingBag size={16} />
+    </button>
+  </div>
+</div>
     </Link>
   );
 }

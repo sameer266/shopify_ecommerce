@@ -84,4 +84,27 @@ const setVisibility = async (req, res, next) => {
   }
 };
 
-module.exports = { getProducts, getAllProducts, getProductById, setThreshold, setVisibility };
+// PATCH /api/products/global-threshold  — admin: set threshold for ALL products at once
+const setGlobalThreshold = async (req, res, next) => {
+  try {
+    const { threshold } = req.body;
+    if (threshold == null || threshold < 0) {
+      return res.status(400).json({ message: 'Invalid threshold value' });
+    }
+    const thresh = Number(threshold);
+    // Update every product's threshold and recalculate visibility
+    const products = await Product.find();
+    const bulkOps = products.map(p => ({
+      updateOne: {
+        filter: { _id: p._id },
+        update: { threshold: thresh, isVisible: p.stock > thresh },
+      },
+    }));
+    if (bulkOps.length) await Product.bulkWrite(bulkOps);
+    res.json({ success: true, message: `Global threshold set to ${thresh} for ${bulkOps.length} products.` });
+  } catch (err) {
+    next(err);
+  }
+};
+
+module.exports = { getProducts, getAllProducts, getProductById, setThreshold, setGlobalThreshold, setVisibility };

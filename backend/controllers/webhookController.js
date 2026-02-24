@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const { Product, Customer, Order, Discount, Refund } = require('../models/models');
 const { lowStockAlert } = require('../utils/cron/alerts');
 const { autoTagCustomer, autoTagProduct } = require('../utils/autoTag');
+const { buildOrderItems, incrementSoldCount } = require('../utils/shopifySync');
 const logger = require('../utils/logger');
 
 // ─── HMAC verification middleware ─────────────────────────────
@@ -10,24 +11,92 @@ const verifyShopifyWebhook = (req, res, next) => {
   if (!hmacHeader) {
     return res.status(401).json({ message: 'Missing Shopify HMAC header' });
   }
-
-  const body = req.rawBody; // requires express raw-body capture (see server.js)
+  const body   = req.rawBody;
   const secret = process.env.SHOPIFY_WEBHOOK_SECRET;
   const digest = crypto.createHmac('sha256', secret).update(body).digest('base64');
-
   if (digest !== hmacHeader) {
     logger.warn('Webhook HMAC verification failed');
     return res.status(401).json({ message: 'Webhook authentication failed' });
   }
-
   next();
+};
+
+// ─── Helper: build variant docs ───────────────────────────────
+const buildVariantsFromWebhook = (p) => {
+  const optionNames = (p.options || []).map(o => o.name);
+  return (p.variants || []).map((v) => {
+    const options = {};
+    optionNames.forEach((name, idx) => {
+      const val = v[`option${idx + 1}`];
+      if (val && val !== 'Default Title') options[name] = val;
+    });
+    return {
+      shopifyVariantId: String(v.id),
+      title:            v.title === 'Default Title' ? '' : v.title,
+      price:            parseFloat(v.price || 0),
+      compareAtPrice:   v.compare_at_price ? parseFloat(v.compare_at_price) : null,
+      sku:              v.sku || '',
+      stock:            v.inventory_quantity || 0,
+      weight:           parseFloat(v.weight || 0),
+      weightUnit:       v.weight_unit || 'kg',
+      options,
+      available:        (v.inventory_quantity || 0) > 0,
+      position:         v.position || 1,
+    };
+  });
+};
+
+// ─── products/create ──────────────────────────────────────────
+const onProductCreate = async (req, res) => {
+  try {
+    const p         = req.body;
+    const shopifyId = String(p.id);
+
+    // Skip if already exists (idempotency)
+    const exists = await Product.findOne({ shopifyProductId: shopifyId });
+    if (exists) return res.sendStatus(200);
+
+    const variants    = buildVariantsFromWebhook(p);
+    const totalStock  = variants.reduce((s, v) => s + v.stock, 0);
+    const optionNames = (p.options || []).map(o => o.name).filter(n => n !== 'Title');
+    const images      = (p.images || []).map(img => ({
+      url: img.src, altText: img.alt || p.title, position: img.position || 1,
+    }));
+
+    const product = await Product.create({
+      shopifyProductId: shopifyId,
+      name:             p.title,
+      description:      p.body_html || '',
+      price:            variants[0]?.price || 0,
+      stock:            totalStock,
+      isVisible:        totalStock > 2,
+      shopifyUpdatedAt: new Date(p.updated_at),
+      variants,
+      images,
+      optionNames,
+    });
+
+    if (totalStock <= product.threshold) await lowStockAlert(product);
+    await autoTagProduct(product);
+
+    logger.info(`Webhook: product "${product.name}" created (stock: ${totalStock})`);
+    res.sendStatus(200);
+  } catch (err) {
+    logger.error(`onProductCreate error: ${err.message}`);
+    res.sendStatus(500);
+  }
 };
 
 // ─── products/update ──────────────────────────────────────────
 const onProductUpdate = async (req, res) => {
   try {
-    const p = req.body;
-    const stock = (p.variants || []).reduce((s, v) => s + (v.inventory_quantity || 0), 0);
+    const p         = req.body;
+    const variants  = buildVariantsFromWebhook(p);
+    const totalStock = variants.reduce((s, v) => s + v.stock, 0);
+    const images     = (p.images || []).map(img => ({
+      url: img.src, altText: img.alt || p.title, position: img.position || 1,
+    }));
+    const optionNames = (p.options || []).map(o => o.name).filter(n => n !== 'Title');
 
     const product = await Product.findOne({ shopifyProductId: String(p.id) });
     if (!product) {
@@ -35,20 +104,21 @@ const onProductUpdate = async (req, res) => {
       return res.sendStatus(200);
     }
 
-    product.name = p.title;
-    product.description = p.body_html || '';
-    product.price = parseFloat(p.variants?.[0]?.price || 0);
-    product.stock = stock;
-    product.isVisible = stock > product.threshold;
+    product.name             = p.title;
+    product.description      = p.body_html || '';
+    product.price            = variants[0]?.price || 0;
+    product.stock            = totalStock;
+    product.isVisible        = totalStock > product.threshold;
     product.shopifyUpdatedAt = new Date(p.updated_at);
+    product.variants         = variants;
+    product.images           = images;
+    product.optionNames      = optionNames;
     await product.save();
 
-    if (stock <= product.threshold) {
-      await lowStockAlert(product);
-    }
-
+    if (totalStock <= product.threshold) await lowStockAlert(product);
     await autoTagProduct(product);
-    logger.info(`Webhook: product "${product.name}" updated (stock: ${stock})`);
+
+    logger.info(`Webhook: product "${product.name}" updated (stock: ${totalStock})`);
     res.sendStatus(200);
   } catch (err) {
     logger.error(`onProductUpdate error: ${err.message}`);
@@ -60,7 +130,6 @@ const onProductUpdate = async (req, res) => {
 const onProductDelete = async (req, res) => {
   try {
     const { id } = req.body;
-    // Don't delete from DB — hide it instead
     await Product.findOneAndUpdate(
       { shopifyProductId: String(id) },
       { isVisible: false }
@@ -76,33 +145,33 @@ const onProductDelete = async (req, res) => {
 // ─── customers/create or customers/update ─────────────────────
 const onCustomerUpdate = async (req, res) => {
   try {
-    const c = req.body;
-    const update = {
-      shopifyCustomerId: String(c.id),
-      shopifyCreatedAt: new Date(c.created_at),
-      name: `${c.first_name || ''} ${c.last_name || ''}`.trim(),
-      email: c.email,
-      source: 'shopify',
-      signupMethod: 'shopify'
-    };
+    const c       = req.body;
+    const shopId  = String(c.id);
 
-    const existing = await Customer.findOne({ shopifyCustomerId: String(c.id) });
-    if (existing) {
-      Object.assign(existing, update);
-      await existing.save();
-      await autoTagCustomer(existing._id);
+    // DUPLICATE GUARD: always check shopifyCustomerId first, then email
+    let customer = await Customer.findOne({ shopifyCustomerId: shopId });
+    if (!customer) customer = await Customer.findOne({ email: c.email });
+
+    if (customer) {
+      customer.shopifyCustomerId = shopId;
+      customer.shopifyCreatedAt  = new Date(c.created_at);
+      customer.name              = `${c.first_name || ''} ${c.last_name || ''}`.trim();
+      customer.email             = c.email;
+      customer.source            = 'shopify';
+      await customer.save();
+      await autoTagCustomer(customer._id);
       logger.info(`Webhook: customer ${c.email} updated`);
     } else {
-      const byEmail = await Customer.findOne({ email: c.email });
-      if (byEmail) {
-        byEmail.shopifyCustomerId = String(c.id);
-        await byEmail.save();
-        await autoTagCustomer(byEmail._id);
-      } else {
-        const created = await Customer.create(update);
-        await autoTagCustomer(created._id);
-      }
-      logger.info(`Webhook: customer ${c.email} created/linked`);
+      const created = await Customer.create({
+        shopifyCustomerId: shopId,
+        shopifyCreatedAt:  new Date(c.created_at),
+        name:   `${c.first_name || ''} ${c.last_name || ''}`.trim(),
+        email:  c.email,
+        source: 'shopify',
+        signupMethod: 'shopify',
+      });
+      await autoTagCustomer(created._id);
+      logger.info(`Webhook: customer ${c.email} created`);
     }
 
     res.sendStatus(200);
@@ -115,28 +184,32 @@ const onCustomerUpdate = async (req, res) => {
 // ─── orders/create ────────────────────────────────────────────
 const onOrderCreate = async (req, res) => {
   try {
-    const o = req.body;
+    const o          = req.body;
+    const shopifyOid = String(o.id);
+
+    // DUPLICATE GUARD
+    const exists = await Order.findOne({ shopifyOrderId: shopifyOid });
+    if (exists) return res.sendStatus(200);
+
     const customer = await Customer.findOne({ shopifyCustomerId: String(o.customer?.id) });
     if (!customer) {
       logger.warn(`Webhook order/create: customer ${o.customer?.id} not found`);
       return res.sendStatus(200);
     }
 
-    const existing = await Order.findOne({ shopifyOrderId: String(o.id) });
-    if (existing) return res.sendStatus(200); // already exists
-
     const paymentStatus = o.financial_status || 'pending';
-
-    const orderItemsData = await buildOrderItems(o.line_items || []);
+    const orderItems    = await buildOrderItems(o.line_items || []);
 
     const order = await Order.create({
-      shopifyOrderId: String(o.id),
-      customer: customer._id,
-      orderItems: orderItemsData,
-      orderDate: new Date(o.created_at),
-      totalAmount: parseFloat(o.total_price || 0),
+      shopifyOrderId: shopifyOid,
+      customer:       customer._id,
+      orderItems,
+      orderDate:         new Date(o.created_at),
+      totalAmount:       parseFloat(o.total_price || 0),
+      discountAmount:    parseFloat(o.total_discounts || 0),
+      discountCodes:     (o.discount_codes || []).map(d => d.code),
       paymentStatus,
-      fulfillmentStatus: o.fulfillment_status || 'unfulfilled'
+      fulfillmentStatus: o.fulfillment_status || 'unfulfilled',
     });
 
     if (paymentStatus === 'paid') {
@@ -146,7 +219,7 @@ const onOrderCreate = async (req, res) => {
     }
 
     await autoTagCustomer(customer._id);
-    logger.info(`Webhook: order ${o.id} created`);
+    logger.info(`Webhook: order ${shopifyOid} created`);
     res.sendStatus(200);
   } catch (err) {
     logger.error(`onOrderCreate error: ${err.message}`);
@@ -157,7 +230,7 @@ const onOrderCreate = async (req, res) => {
 // ─── orders/paid ──────────────────────────────────────────────
 const onOrderPaid = async (req, res) => {
   try {
-    const o = req.body;
+    const o     = req.body;
     const order = await Order.findOne({ shopifyOrderId: String(o.id) });
     if (!order) return res.sendStatus(200);
 
@@ -165,11 +238,10 @@ const onOrderPaid = async (req, res) => {
       await incrementSoldCount(o.line_items || []);
       order.processedForSoldCount = true;
     }
-
     order.paymentStatus = 'paid';
     await order.save();
     await autoTagCustomer(order.customer);
-    logger.info(`Webhook: order ${o.id} marked paid, sold counts updated`);
+    logger.info(`Webhook: order ${o.id} marked paid`);
     res.sendStatus(200);
   } catch (err) {
     logger.error(`onOrderPaid error: ${err.message}`);
@@ -177,10 +249,10 @@ const onOrderPaid = async (req, res) => {
   }
 };
 
-// ─── orders/updated  (refunds, fulfillment status) ───────────
+// ─── orders/updated ───────────────────────────────────────────
 const onOrderUpdate = async (req, res) => {
   try {
-    const o = req.body;
+    const o     = req.body;
     const order = await Order.findOne({ shopifyOrderId: String(o.id) });
     if (!order) return res.sendStatus(200);
 
@@ -189,26 +261,21 @@ const onOrderUpdate = async (req, res) => {
     order.totalAmount       = parseFloat(o.total_price || order.totalAmount);
     await order.save();
 
-    // — Save each new Refund document —
+    // Save new Refund documents (DUPLICATE GUARD inside)
     for (const ref of o.refunds || []) {
       const shopifyRefundId = String(ref.id);
-
-      const exists = await Refund.findOne({ shopifyRefundId });
-      if (exists) continue; // already recorded
+      const alreadyExists   = await Refund.findOne({ shopifyRefundId });
+      if (alreadyExists) continue;
 
       const totalAmount = (ref.transactions || []).reduce(
-        (sum, t) => sum + parseFloat(t.amount || 0), 0
+        (s, t) => s + parseFloat(t.amount || 0), 0
       );
-
-      const refundType = totalAmount >= parseFloat(o.total_price || 0)
-        ? 'full' : 'partial';
+      const refundType = totalAmount >= parseFloat(o.total_price || 0) ? 'full' : 'partial';
 
       const lineItems = [];
       for (const rli of ref.refund_line_items || []) {
-        const li = rli.line_item || {};
-        const productDoc = await Product.findOne({
-          shopifyProductId: String(li.product_id || '')
-        });
+        const li         = rli.line_item || {};
+        const productDoc = await Product.findOne({ shopifyProductId: String(li.product_id || '') });
         lineItems.push({
           product:          productDoc?._id || null,
           shopifyProductId: String(li.product_id || ''),
@@ -229,12 +296,11 @@ const onOrderUpdate = async (req, res) => {
         lineItems,
         refundedAt:     new Date(ref.created_at),
       });
-
-      logger.info(`Webhook: refund ${shopifyRefundId} saved for order ${o.id}`);
+      logger.info(`Webhook: refund ${shopifyRefundId} saved`);
     }
 
     await autoTagCustomer(order.customer);
-    logger.info(`Webhook: order ${o.id} updated (status: ${o.financial_status})`);
+    logger.info(`Webhook: order ${o.id} updated (${o.financial_status})`);
     res.sendStatus(200);
   } catch (err) {
     logger.error(`onOrderUpdate error: ${err.message}`);
@@ -242,39 +308,13 @@ const onOrderUpdate = async (req, res) => {
   }
 };
 
-// ─── Helpers ──────────────────────────────────────────────────
-const buildOrderItems = async (lineItems) => {
-  const items = [];
-  for (const item of lineItems) {
-    const product = await Product.findOne({ shopifyProductId: String(item.product_id) });
-    if (product) {
-      items.push({
-        product: product._id,
-        shopifyProductId: String(item.product_id),
-        title: item.title,
-        quantity: item.quantity,
-        price: parseFloat(item.price || 0)
-      });
-    }
-  }
-  return items;
-};
-
-const incrementSoldCount = async (lineItems) => {
-  for (const item of lineItems) {
-    await Product.findOneAndUpdate(
-      { shopifyProductId: String(item.product_id) },
-      { $inc: { soldCount: item.quantity } }
-    );
-  }
-};
-
 module.exports = {
   verifyShopifyWebhook,
+  onProductCreate,
   onProductUpdate,
   onProductDelete,
   onCustomerUpdate,
   onOrderCreate,
   onOrderPaid,
-  onOrderUpdate
+  onOrderUpdate,
 };

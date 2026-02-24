@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { HiOutlineShoppingBag, HiArrowLeft, HiTag } from 'react-icons/hi';
 
-// ✅ Product data from Shopify Storefront API
+// Product data from Shopify Storefront API
 import { fetchProductByHandle, fetchProducts } from '../api/shopifyApi';
 
-// ✅ Discounts from backend (allowed)
+// Discounts from backend (allowed)
 import { getProductDiscounts } from '../api/discountApi';
 
 import useCartStore from '../store/cartStore';
@@ -14,35 +14,59 @@ import DiscountBadge from '../components/ui/DiscountBadge';
 import ProductCard from '../components/ui/ProductCard';
 import toast from 'react-hot-toast';
 
+// ─── Helper: build option groups from variant list ────────────────────────────
+// e.g. { Size: ['S','M','L'], Color: ['Red','Blue'] }
+function buildOptionGroups(variants = []) {
+  const groups = {};
+  for (const v of variants) {
+    for (const opt of v.options) {
+      if (!groups[opt.name]) groups[opt.name] = [];
+      if (!groups[opt.name].includes(opt.value)) groups[opt.name].push(opt.value);
+    }
+  }
+  return groups;
+}
+
+// ─── Helper: find the variant that matches all selected options ───────────────
+function findMatchingVariant(variants = [], selectedOptions = {}) {
+  return variants.find((v) =>
+    v.options.every((opt) => selectedOptions[opt.name] === opt.value)
+  ) || null;
+}
+
 export default function ProductDetailPage() {
-  // Route uses :handle — Shopify's URL convention e.g. /products/blue-t-shirt
   const { handle } = useParams();
   const { addItem, openCart, loading: cartLoading } = useCartStore();
 
-  const [product,       setProduct]       = useState(null);
-  const [selectedVariant, setSelectedVariant] = useState(null);
-  const [discounts,     setDiscounts]     = useState([]);
-  const [related,       setRelated]       = useState([]);
-  const [qty,           setQty]           = useState(1);
-  const [loading,       setLoading]       = useState(true);
+  const [product,         setProduct]         = useState(null);
+  const [selectedOptions, setSelectedOptions] = useState({});  // { Size: 'M', Color: 'Red' }
+  const [discounts,       setDiscounts]       = useState([]);
+  const [related,         setRelated]         = useState([]);
+  const [qty,             setQty]             = useState(1);
+  const [loading,         setLoading]         = useState(true);
 
   useEffect(() => {
     window.scrollTo(0, 0);
     const load = async () => {
       setLoading(true);
       try {
-        // ✅ Shopify Storefront API for product data
         const p = await fetchProductByHandle(handle);
         setProduct(p);
 
         if (p) {
-          setSelectedVariant({ id: p.variantId, price: p.price });
+          // Pre-select first value for each option group
+          const groups   = buildOptionGroups(p.variants || []);
+          const defaults = {};
+          for (const [name, values] of Object.entries(groups)) {
+            defaults[name] = values[0];
+          }
+          setSelectedOptions(defaults);
 
-          // ✅ Related products — Shopify
+          // Related products
           const relRes = await fetchProducts({ first: 4, sortKey: 'BEST_SELLING' });
           setRelated(relRes.products.filter((r) => r.handle !== handle).slice(0, 4));
 
-          // ✅ Discounts — backend is fine for this
+          // Discounts
           try {
             const dRes = await getProductDiscounts(p.shopifyId);
             setDiscounts(dRes.data.discounts || []);
@@ -59,9 +83,29 @@ export default function ProductDetailPage() {
     load();
   }, [handle]);
 
+  // Derive the currently selected variant and option groups
+  const optionGroups    = useMemo(() => buildOptionGroups(product?.variants || []), [product]);
+  const hasOptions      = Object.keys(optionGroups).length > 0;
+  const selectedVariant = useMemo(
+    () => findMatchingVariant(product?.variants || [], selectedOptions),
+    [product, selectedOptions]
+  );
+
+  // Active price / stock come from the selected variant (falls back to product)
+  const activePrice = selectedVariant?.price ?? product?.price ?? 0;
+  const activeStock = selectedVariant?.stock ?? product?.stock ?? 0;
+  const isOutOfStock = !(selectedVariant?.availableForSale ?? product?.availableForSale) || activeStock === 0;
+
+  const handleOptionChange = (optionName, value) => {
+    setSelectedOptions((prev) => ({ ...prev, [optionName]: value }));
+    setQty(1); // reset qty when variant changes
+  };
+
   const handleAdd = async () => {
-    if (!product || !selectedVariant) return;
-    const productForCart = { ...product, variantId: selectedVariant.id };
+    if (!product) return;
+    const variantId = selectedVariant?.id || product.variantId;
+    if (!variantId) return;
+    const productForCart = { ...product, variantId };
     try {
       await addItem(productForCart, qty);
       toast.success(`${product.name} added to cart`);
@@ -79,8 +123,6 @@ export default function ProductDetailPage() {
       <Link to="/products" className="text-indigo-600 hover:underline">← Back to products</Link>
     </div>
   );
-
-  const isOutOfStock = !product.availableForSale || product.stock === 0;
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8 space-y-14">
@@ -136,7 +178,7 @@ export default function ProductDetailPage() {
           {/* Price */}
           <div className="flex items-center gap-3">
             <span className="text-3xl font-bold text-slate-900">
-              {product.currency} {(selectedVariant?.price ?? product.price).toFixed(2)}
+              NPR {activePrice.toFixed(2)}
             </span>
             {discounts[0] && <DiscountBadge discount={discounts[0]} />}
           </div>
@@ -150,6 +192,52 @@ export default function ProductDetailPage() {
                   className="text-xs bg-green-50 text-green-700 border border-green-200 px-3 py-1.5 rounded-lg"
                 >
                   Use <strong>{d.code || d.name}</strong> for <DiscountBadge discount={d} />
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* ─── Variant Option Selectors ─────────────────────────── */}
+          {hasOptions && (
+            <div className="space-y-4">
+              {Object.entries(optionGroups).map(([optionName, values]) => (
+                <div key={optionName}>
+                  <p className="text-sm font-semibold text-slate-700 mb-2">
+                    {optionName}
+                    {selectedOptions[optionName] && (
+                      <span className="ml-2 font-normal text-slate-500">
+                        — {selectedOptions[optionName]}
+                      </span>
+                    )}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {values.map((value) => {
+                      // Check if this option value leads to an available variant
+                      const testOptions = { ...selectedOptions, [optionName]: value };
+                      const matchedVariant = findMatchingVariant(product.variants, testOptions);
+                      const unavailable = matchedVariant && !matchedVariant.availableForSale;
+                      const isSelected = selectedOptions[optionName] === value;
+
+                      return (
+                        <button
+                          key={value}
+                          onClick={() => handleOptionChange(optionName, value)}
+                          disabled={unavailable}
+                          className={`
+                            px-3.5 py-1.5 rounded-lg border text-sm font-medium transition-all
+                            ${isSelected
+                              ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
+                              : unavailable
+                                ? 'border-slate-200 text-slate-300 cursor-not-allowed line-through'
+                                : 'border-slate-200 text-slate-700 hover:border-indigo-400 hover:text-indigo-600'
+                            }
+                          `}
+                        >
+                          {value}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               ))}
             </div>

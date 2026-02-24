@@ -1,3 +1,10 @@
+/**
+ * shopifyApi.js
+ * All Shopify communication for the frontend.
+ *
+ * Storefront API  → products (read-only, public)
+ * Storefront Cart API → cart mutations (headless AJAX Cart equivalent)
+ */
 
 const DOMAIN   = import.meta.env.VITE_SHOPIFY_STORE_DOMAIN;
 const TOKEN    = import.meta.env.VITE_SHOPIFY_STOREFRONT_TOKEN;
@@ -21,36 +28,51 @@ async function gql(query, variables = {}) {
 }
 
 // ─── Product normalizer ───────────────────────────────────────────────────────
-// Converts Shopify's nested GraphQL shape → flat object used everywhere in the app.
 export function normalizeProduct(node) {
-  const variant = node.variants?.edges?.[0]?.node;
-  const image   = node.images?.edges?.[0]?.node;
+  const firstVariantNode = node.variants?.edges?.[0]?.node;
+  const image            = node.images?.edges?.[0]?.node;
+
+  // Normalize ALL variants (populated by fetchProductByHandle)
+  const variants = (node.variants?.edges || []).map(({ node: v }) => ({
+    id:              v.id,                           // GID e.g. gid://shopify/ProductVariant/123
+    numericId:       v.id.split('/').pop(),          // numeric string
+    title:           v.title || 'Default Title',
+    availableForSale: v.availableForSale ?? true,
+    stock:           v.quantityAvailable ?? (v.availableForSale ? 99 : 0),
+    price:           parseFloat(v.price?.amount ?? 0),
+    currency:        v.price?.currencyCode ?? 'USD',
+    // selectedOptions is an array like [{ name: 'Size', value: 'M' }, ...]
+    options:         v.selectedOptions || [],
+  }));
+
   return {
-    id:              node.id,                        // "gid://shopify/Product/123"
-    shopifyId:       node.id.split('/').pop(),        // "123"
-    handle:          node.handle,                    // "blue-t-shirt"  ← used in URL
-    variantId:       variant?.id || null,            // needed for cart mutations
+    id:              node.id,
+    shopifyId:       node.id.split('/').pop(),   // numeric string "123456"
+    handle:          node.handle,               // used in URL /products/:handle
+    variantId:       firstVariantNode?.id || null,  // GID – first variant (default)
+    // All normalized variants — used by ProductDetailPage for option selector
+    variants,
     name:            node.title,
     description:     node.description     || '',
     descriptionHtml: node.descriptionHtml || '',
     imageUrl:        image?.url           || null,
     imageAlt:        image?.altText       || node.title,
-    price:           parseFloat(
-      variant?.price?.amount ??
+    price: parseFloat(
+      firstVariantNode?.price?.amount ??
       node.priceRange?.minVariantPrice?.amount ?? 0
     ),
     currency: (
-      variant?.price?.currencyCode ??
+      firstVariantNode?.price?.currencyCode ??
       node.priceRange?.minVariantPrice?.currencyCode ?? 'USD'
     ),
     availableForSale: node.availableForSale ?? true,
-    stock:            variant?.quantityAvailable ?? (node.availableForSale ? 99 : 0),
+    stock:            firstVariantNode?.quantityAvailable ?? (node.availableForSale ? 99 : 0),
     vendor:           node.vendor || '',
     tags:             node.tags   || [],
   };
 }
 
-// ─── Shared product fields fragment (used in multiple queries) ────────────────
+// ─── Shared product fields ────────────────────────────────────────────────────
 const PRODUCT_FIELDS = `
   id handle title description availableForSale vendor tags
   priceRange { minVariantPrice { amount currencyCode } }
@@ -61,39 +83,19 @@ const PRODUCT_FIELDS = `
 `;
 
 // ─── fetchProducts ────────────────────────────────────────────────────────────
-/**
- * Paginated product list from Shopify Storefront API.
- *
- * @param {object} opts
- * @param {number}       opts.first    - page size (default 12)
- * @param {string|null}  opts.after    - cursor for next page
- * @param {string}       opts.query    - Shopify search query string e.g. "title:shirt"
- * @param {string|null}  opts.sortKey  - BEST_SELLING | PRICE | TITLE | null (no sort)
- *                                       Pass null for HOME PAGE (no sort = default order)
- * @param {boolean}      opts.reverse  - reverse the sort direction
- */
 export async function fetchProducts({
   first   = 12,
   after   = null,
   query   = '',
-  sortKey = null,    // null = no sort = Shopify default order (used by HomePage)
+  sortKey = null,   // null = no sort (Shopify default) — used by HomePage
   reverse = false,
 } = {}) {
-  // Build query args string dynamically — only include sort if sortKey is given
-  const sortArgs = sortKey
-    ? `, sortKey: $sortKey, reverse: $reverse`
-    : '';
-  const sortVarDecl = sortKey
-    ? `, $sortKey: ProductSortKeys, $reverse: Boolean`
-    : '';
+  const sortArgs    = sortKey ? `, sortKey: $sortKey, reverse: $reverse` : '';
+  const sortVarDecl = sortKey ? `, $sortKey: ProductSortKeys, $reverse: Boolean` : '';
 
   const Q = `
-    query Products(
-      $first: Int, $after: String, $query: String ${sortVarDecl}
-    ) {
-      products(
-        first: $first, after: $after, query: $query ${sortArgs}
-      ) {
+    query Products($first: Int, $after: String, $query: String ${sortVarDecl}) {
+      products(first: $first, after: $after, query: $query ${sortArgs}) {
         pageInfo { hasNextPage hasPreviousPage endCursor startCursor }
         edges { node { ${PRODUCT_FIELDS} } }
       }
@@ -102,8 +104,7 @@ export async function fetchProducts({
 
   const vars = { first, query };
   if (after)   vars.after   = after;
-  if (sortKey) vars.sortKey = sortKey;
-  if (sortKey) vars.reverse = reverse;
+  if (sortKey) { vars.sortKey = sortKey; vars.reverse = reverse; }
 
   const data = await gql(Q, vars);
   return {
@@ -113,7 +114,6 @@ export async function fetchProducts({
 }
 
 // ─── fetchProductByHandle ─────────────────────────────────────────────────────
-// Used by ProductDetailPage — fetches one product by its URL handle.
 export async function fetchProductByHandle(handle) {
   const Q = `
     query Product($handle: String!) {
@@ -138,42 +138,21 @@ export async function fetchProductByHandle(handle) {
 }
 
 // ─── fetchProductsByShopifyIds ────────────────────────────────────────────────
-/**
- * Fetch full Shopify product data for a list of numeric Shopify product IDs.
- * Used by ProductsPage when backend recommendations return MongoDB products
- * (which only have shopifyProductId, not handle/variantId/images).
- * This converts them into proper Shopify products so ProductCard works correctly.
- *
- * @param {string[]} shopifyProductIds - array of numeric IDs like ["12345", "67890"]
- * @returns {Promise<object[]>}  - array of normalized products
- */
 export async function fetchProductsByShopifyIds(shopifyProductIds) {
   if (!shopifyProductIds?.length) return [];
-
-  // Shopify requires GID format: "gid://shopify/Product/12345"
   const gids = shopifyProductIds.map(id => `gid://shopify/Product/${id}`);
-
   const Q = `
     query ProductsByIds($ids: [ID!]!) {
       nodes(ids: $ids) {
-        ... on Product {
-          ${PRODUCT_FIELDS}
-        }
+        ... on Product { ${PRODUCT_FIELDS} }
       }
     }
   `;
-
   const data = await gql(Q, { ids: gids });
-
-  return (data.nodes || [])
-    .filter(Boolean)                       // remove nulls (deleted products)
-    .map(node => normalizeProduct(node));
+  return (data.nodes || []).filter(Boolean).map(node => normalizeProduct(node));
 }
 
-// ─── Shopify Cart (Storefront Cart API) ───────────────────────────────────────
-// Functionally identical to the AJAX Cart: add, update qty, remove, apply discount.
-// Uses GraphQL mutations instead of /cart/add.js because this is a headless app.
-
+// ─── Cart fragment (shared by all cart mutations) ─────────────────────────────
 const CART_FRAGMENT = `
   fragment CartFields on Cart {
     id checkoutUrl
@@ -203,7 +182,10 @@ const CART_FRAGMENT = `
   }
 `;
 
-// Normalize raw Shopify cart → flat object the CartDrawer uses
+// ─── normalizeCart ────────────────────────────────────────────────────────────
+// Maps Shopify cart → flat object the store/UI uses.
+// IMPORTANT: each item has `lineId` (Shopify cart line ID).
+//            removeItem / updateQuantity must use lineId, NOT product id.
 export function normalizeCart(cart) {
   if (!cart) return null;
   return {
@@ -212,16 +194,17 @@ export function normalizeCart(cart) {
     subtotal:      parseFloat(cart.cost?.subtotalAmount?.amount || 0),
     total:         parseFloat(cart.cost?.totalAmount?.amount    || 0),
     currency:      cart.cost?.totalAmount?.currencyCode || 'USD',
-    discountCodes: (cart.discountCodes || [])
-      .filter(d => d.applicable)
-      .map(d => d.code),
+    // Only codes Shopify confirmed as applicable
+    discountCodes: (cart.discountCodes || []).filter(d => d.applicable).map(d => d.code),
     items: (cart.lines?.edges || []).map(({ node }) => ({
-      lineId:   node.id,
+      lineId:   node.id,          // ← cart line ID; use this for remove/update
       quantity: node.quantity,
       product: {
-        id:           node.merchandise.product.id,
-        shopifyId:    node.merchandise.product.id.split('/').pop(),
-        variantId:    node.merchandise.id,
+        id:           node.merchandise.product.id,               // GID
+        shopifyId:    node.merchandise.product.id.split('/').pop(), // numeric string
+        variantId:    node.merchandise.id,                       // GID
+        // numeric variant ID — extracted when building checkout payload
+        variantNumericId: node.merchandise.id.split('/').pop(),
         name:         node.merchandise.product.title,
         variantTitle: node.merchandise.title,
         price:        parseFloat(node.merchandise.price.amount),
@@ -231,6 +214,8 @@ export function normalizeCart(cart) {
     })),
   };
 }
+
+// ─── Cart mutations ───────────────────────────────────────────────────────────
 
 export async function createCart(lines = []) {
   const Q = `
@@ -303,6 +288,7 @@ export async function removeFromCart(cartId, lineIds) {
   return normalizeCart(data.cartLinesRemove.cart);
 }
 
+// Apply a discount code to the Shopify cart
 export async function applyDiscountCode(cartId, code) {
   const Q = `
     mutation cartDiscountCodesUpdate($cartId: ID!, $discountCodes: [String!]!) {
@@ -314,5 +300,21 @@ export async function applyDiscountCode(cartId, code) {
     ${CART_FRAGMENT}
   `;
   const data = await gql(Q, { cartId, discountCodes: [code] });
+  return normalizeCart(data.cartDiscountCodesUpdate.cart);
+}
+
+// Clear ALL discount codes from the Shopify cart (remove discount)
+export async function clearDiscountCodes(cartId) {
+  const Q = `
+    mutation cartDiscountCodesUpdate($cartId: ID!, $discountCodes: [String!]!) {
+      cartDiscountCodesUpdate(cartId: $cartId, discountCodes: $discountCodes) {
+        cart { ...CartFields }
+        userErrors { field message }
+      }
+    }
+    ${CART_FRAGMENT}
+  `;
+  // Empty array = clear all discount codes
+  const data = await gql(Q, { cartId, discountCodes: [] });
   return normalizeCart(data.cartDiscountCodesUpdate.cart);
 }

@@ -10,7 +10,7 @@ import {
   getAlerts, markAllRead, deleteAlert as deleteAlertApi,
   getAllOrders, syncAll, runTagging, getDashboardAnalytics
 } from '../api/adminApi';
-import { getAllProducts } from '../api/productApi';
+import { getAllProducts, setThreshold, setGlobalThreshold } from '../api/productApi';
 import Spinner from '../components/ui/Spinner';
 import StatusBadge from '../components/ui/StatusBadge';
 import toast from 'react-hot-toast';
@@ -26,6 +26,13 @@ export default function AdminDashboardPage() {
   const [loading,   setLoading]   = useState(true);
   const [syncing,   setSyncing]   = useState(false);
   const [tab,       setTab]       = useState('overview');
+
+  // Settings state
+  const [globalThresh,    setGlobalThresh]    = useState(2);
+  const [savingGlobal,    setSavingGlobal]    = useState(false);
+  const [editThreshId,    setEditThreshId]    = useState(null);
+  const [editThreshVal,   setEditThreshVal]   = useState('');
+  const [savingThresh,    setSavingThresh]    = useState(false);
 
   if (!user || user.role !== 'admin') return <Navigate to="/" replace />;
 
@@ -111,7 +118,38 @@ export default function AdminDashboardPage() {
   const topSelling    = [...products].sort((a, b) => b.soldCount - a.soldCount).slice(0, 5);
   const lowStockItems = products.filter(p => p.stock <= (p.threshold || 2));
 
-  const TABS = ['overview', 'refunds', 'customers', 'products', 'orders', 'alerts'];
+  const handleGlobalThreshold = async () => {
+    const val = Number(globalThresh);
+    if (isNaN(val) || val < 0) return toast.error('Enter a valid threshold');
+    setSavingGlobal(true);
+    try {
+      await setGlobalThreshold(val);
+      toast.success(`Global threshold set to ${val} for all products`);
+      load();
+    } catch {
+      toast.error('Failed to set global threshold');
+    } finally {
+      setSavingGlobal(false);
+    }
+  };
+
+  const handleSaveThreshold = async (id) => {
+    const val = Number(editThreshVal);
+    if (isNaN(val) || val < 0) return toast.error('Invalid threshold');
+    setSavingThresh(true);
+    try {
+      await setThreshold(id, val);
+      toast.success('Threshold updated');
+      setEditThreshId(null);
+      load();
+    } catch {
+      toast.error('Failed to update threshold');
+    } finally {
+      setSavingThresh(false);
+    }
+  };
+
+  const TABS = ['overview', 'refunds', 'customers', 'products', 'orders', 'alerts', 'settings'];
 
   const TAB_CLS = (t) =>
     `px-4 py-2 text-sm font-medium rounded-xl transition-colors ${
@@ -150,10 +188,10 @@ export default function AdminDashboardPage() {
       {/* ── Stat Cards ── */}
       {stats && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatCard icon={<HiOutlineCurrencyDollar size={20} />} label="Net Revenue"   value={`$${stats.revenue.toFixed(2)}`}                        color="text-green-600"  bg="bg-green-50" />
-          <StatCard icon={<HiOutlineShoppingBag    size={20} />} label="Total Orders"  value={stats.orders}                                           color="text-blue-600"   bg="bg-blue-50" />
-          <StatCard icon={<HiOutlineRefresh        size={20} />} label="Refunds"       value={`${stats.refunds} (-$${stats.refundAmt.toFixed(0)})`}  color="text-red-600"    bg="bg-red-50" />
-          <StatCard icon={<HiBell                  size={20} />} label="Unread Alerts" value={stats.unreadAlerts}                                     color="text-amber-600"  bg="bg-amber-50" />
+          <StatCard icon={<HiOutlineCurrencyDollar size={20} />} label="Net Revenue"   value={`NPR ${stats.revenue.toFixed(2)}`}                             color="text-green-600"  bg="bg-green-50" />
+          <StatCard icon={<HiOutlineShoppingBag    size={20} />} label="Total Orders"  value={stats.orders}                                                color="text-blue-600"   bg="bg-blue-50" />
+          <StatCard icon={<HiOutlineRefresh        size={20} />} label="Refunds"       value={`${stats.refunds} (-NPR ${stats.refundAmt.toFixed(0)})`}  color="text-red-600"    bg="bg-red-50" />
+          <StatCard icon={<HiBell                  size={20} />} label="Unread Alerts" value={stats.unreadAlerts}                                        color="text-amber-600"  bg="bg-amber-50" />
         </div>
       )}
 
@@ -226,8 +264,8 @@ export default function AdminDashboardPage() {
         <div className="space-y-6">
           {/* Refund summary cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <StatCard icon={<HiTrendingDown size={20} />}          label="Total Refunds"   value={analytics.refundAnalysis.totalRefunds}                              color="text-red-600"    bg="bg-red-50" />
-            <StatCard icon={<HiOutlineCurrencyDollar size={20} />} label="Refund Amount"   value={`$${(analytics.refundAnalysis.totalRefundAmount || 0).toFixed(2)}`} color="text-orange-600" bg="bg-orange-50" />
+            <StatCard icon={<HiTrendingDown size={20} />}          label="Total Refunds"   value={analytics.refundAnalysis.totalRefunds}                                   color="text-red-600"    bg="bg-red-50" />
+            <StatCard icon={<HiOutlineCurrencyDollar size={20} />} label="Refund Amount"   value={`NPR ${(analytics.refundAnalysis.totalRefundAmount || 0).toFixed(2)}`} color="text-orange-600" bg="bg-orange-50" />
             <StatCard icon={<HiOutlineChartBar size={20} />}       label="Refund Rate"     value={`${analytics.refundAnalysis.refundRate}%`}                          color="text-amber-600"  bg="bg-amber-50" />
             <StatCard icon={<HiOutlineTag size={20} />}            label="Top Reason"      value={analytics.refundAnalysis.topReason?.reason || 'N/A'}               color="text-slate-600"  bg="bg-slate-100" small />
           </div>
@@ -253,8 +291,8 @@ export default function AdminDashboardPage() {
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                      <p className="text-sm font-bold text-slate-700">{r.count} refunds</p>
-                      <p className="text-xs text-slate-400">${(r.totalAmount || 0).toFixed(2)}</p>
+                    <p className="text-sm font-bold text-slate-700">{r.count} refunds</p>
+                    <p className="text-xs text-slate-400">NPR {(r.totalAmount || 0).toFixed(2)}</p>
                     </div>
                   </div>
                 ))}
@@ -286,7 +324,7 @@ export default function AdminDashboardPage() {
                         <td className="py-2.5 pr-4 text-right">
                           <span className="font-bold text-red-600">{p.refundCount}</span>
                         </td>
-                        <td className="py-2.5 text-right font-semibold text-slate-600">${(p.refundAmount || 0).toFixed(2)}</td>
+                        <td className="py-2.5 text-right font-semibold text-slate-600">NPR {(p.refundAmount || 0).toFixed(2)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -324,7 +362,7 @@ export default function AdminDashboardPage() {
                           <CustomerTypeBadge type={c.customerType} />
                         </td>
                         <td className="py-2.5 pr-4 text-right font-bold text-red-600">{c.refundCount}</td>
-                        <td className="py-2.5 text-right font-semibold text-slate-600">${(c.refundAmount || 0).toFixed(2)}</td>
+                        <td className="py-2.5 text-right font-semibold text-slate-600">NPR {(c.refundAmount || 0).toFixed(2)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -383,8 +421,8 @@ export default function AdminDashboardPage() {
                         </div>
                       </td>
                       <td className="px-5 py-3 text-right font-semibold text-slate-700">{c.orderCount}</td>
-                      <td className="px-5 py-3 text-right text-slate-600">${c.avgOrderValue.toFixed(2)}</td>
-                      <td className="px-5 py-3 text-right font-bold text-green-700">${c.totalSpent.toFixed(2)}</td>
+                      <td className="px-5 py-3 text-right text-slate-600">NPR {c.avgOrderValue.toFixed(2)}</td>
+                      <td className="px-5 py-3 text-right font-bold text-green-700">NPR {c.totalSpent.toFixed(2)}</td>
                       <td className="px-5 py-3 text-right text-xs text-slate-400">
                         {c.lastOrderDate ? new Date(c.lastOrderDate).toLocaleDateString() : '—'}
                       </td>
@@ -440,7 +478,7 @@ export default function AdminDashboardPage() {
                           }
                         </div>
                       </td>
-                      <td className="px-5 py-3 text-right text-slate-600">${(p.price || 0).toFixed(2)}</td>
+                      <td className="px-5 py-3 text-right text-slate-600">NPR {(p.price || 0).toFixed(2)}</td>
                       <td className="px-5 py-3 text-right">
                         <span className={`font-semibold text-xs px-2 py-0.5 rounded ${
                           p.stock === 0
@@ -453,7 +491,7 @@ export default function AdminDashboardPage() {
                         </span>
                       </td>
                       <td className="px-5 py-3 text-right font-semibold text-slate-700">{p.soldCount}</td>
-                      <td className="px-5 py-3 text-right font-bold text-green-700">${(p.revenue || 0).toFixed(2)}</td>
+                      <td className="px-5 py-3 text-right font-bold text-green-700">NPR {(p.revenue || 0).toFixed(2)}</td>
                       <td className="px-5 py-3 text-right">
                         <span className={`text-xs font-medium px-2 py-0.5 rounded ${p.isVisible ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-400'}`}>
                           {p.isVisible ? 'Yes' : 'Hidden'}
@@ -504,12 +542,118 @@ export default function AdminDashboardPage() {
                       <td className="px-5 py-3 text-slate-500 text-xs">{new Date(o.orderDate || o.createdAt).toLocaleDateString()}</td>
                       <td className="px-5 py-3"><StatusBadge status={o.paymentStatus} /></td>
                       <td className="px-5 py-3"><StatusBadge status={o.fulfillmentStatus} /></td>
-                      <td className="px-5 py-3 text-right font-semibold text-slate-900">${parseFloat(o.totalAmount || 0).toFixed(2)}</td>
+                      <td className="px-5 py-3 text-right font-semibold text-slate-900">NPR {parseFloat(o.totalAmount || 0).toFixed(2)}</td>
                     </tr>
                   ))
                 )}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* ──────────────────────────────────────────
+          TAB: SETTINGS
+      ────────────────────────────────────────── */}
+      {tab === 'settings' && (
+        <div className="space-y-6">
+          {/* Global Threshold */}
+          <div className="bg-white border border-slate-100 rounded-2xl p-6">
+            <h3 className="font-semibold text-slate-800 text-base mb-1">Global Low-Stock Threshold</h3>
+            <p className="text-sm text-slate-400 mb-4">Set a single threshold for <strong>all products</strong> at once. Products with stock ≤ threshold will be marked as low-stock.</p>
+            <div className="flex items-center gap-3">
+              <input
+                type="number"
+                min="0"
+                value={globalThresh}
+                onChange={e => setGlobalThresh(e.target.value)}
+                className="w-28 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                placeholder="e.g. 5"
+              />
+              <button
+                onClick={handleGlobalThreshold}
+                disabled={savingGlobal}
+                className="flex items-center gap-2 text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-xl transition-colors disabled:opacity-60"
+              >
+                {savingGlobal ? 'Saving...' : 'Apply to All Products'}
+              </button>
+            </div>
+          </div>
+
+          {/* Per-product threshold table */}
+          <div className="bg-white border border-slate-100 rounded-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100">
+              <h3 className="font-semibold text-slate-800">Per-Product Threshold</h3>
+              <p className="text-xs text-slate-400 mt-0.5">Override the low-stock threshold for individual products</p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-100 text-xs text-slate-400 uppercase tracking-wide bg-slate-50">
+                    <th className="text-left px-5 py-3">Product</th>
+                    <th className="text-right px-5 py-3">Current Stock</th>
+                    <th className="text-right px-5 py-3">Threshold</th>
+                    <th className="text-right px-5 py-3">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {products.map(p => (
+                    <tr key={p._id} className="border-b border-slate-50 hover:bg-slate-50 transition-colors">
+                      <td className="px-5 py-3 font-medium text-slate-800 max-w-[220px]">
+                        <p className="truncate">{p.name}</p>
+                      </td>
+                      <td className="px-5 py-3 text-right">
+                        <span className={`font-semibold text-xs px-2 py-0.5 rounded ${
+                          p.stock === 0 ? 'bg-red-100 text-red-700'
+                          : p.stock <= (p.threshold || 2) ? 'bg-orange-100 text-orange-700'
+                          : 'bg-green-100 text-green-700'
+                        }`}>{p.stock}</span>
+                      </td>
+                      <td className="px-5 py-3 text-right">
+                        {editThreshId === p._id ? (
+                          <input
+                            type="number"
+                            min="0"
+                            value={editThreshVal}
+                            onChange={e => setEditThreshVal(e.target.value)}
+                            className="w-20 border border-indigo-300 rounded-lg px-2 py-1 text-sm text-right focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                            autoFocus
+                          />
+                        ) : (
+                          <span className="font-mono text-slate-700">{p.threshold ?? 2}</span>
+                        )}
+                      </td>
+                      <td className="px-5 py-3 text-right">
+                        {editThreshId === p._id ? (
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              onClick={() => handleSaveThreshold(p._id)}
+                              disabled={savingThresh}
+                              className="text-xs font-medium bg-indigo-600 text-white px-3 py-1 rounded-lg hover:bg-indigo-700 disabled:opacity-60"
+                            >
+                              {savingThresh ? '...' : 'Save'}
+                            </button>
+                            <button
+                              onClick={() => setEditThreshId(null)}
+                              className="text-xs text-slate-400 hover:text-slate-600 px-2 py-1 rounded-lg hover:bg-slate-100"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            onClick={() => { setEditThreshId(p._id); setEditThreshVal(p.threshold ?? 2); }}
+                            className="text-xs text-indigo-600 hover:underline font-medium"
+                          >
+                            Edit
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
