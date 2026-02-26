@@ -1,48 +1,181 @@
-# React + Vite
+# Gyrovi — Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A modern React e-commerce storefront powered by Shopify's Storefront API. It provides personalized product recommendations, discount management, and a complete checkout flow with an admin analytics dashboard.
 
-Currently, two official plugins are available:
+---
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## Tech Stack
 
-## React Compiler
+| Technology       | Purpose                              |
+|------------------|--------------------------------------|
+| React 19         | UI framework                         |
+| Vite 7           | Dev server & build tool              |
+| Tailwind CSS 4   | Utility-first styling                |
+| Zustand          | Lightweight state management         |
+| React Router 7   | Client-side routing                  |
+| Axios            | HTTP client for backend API          |
+| React Hot Toast  | Toast notifications                  |
+| React Icons      | Icon library (Heroicons)             |
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+---
 
-## Expanding the ESLint configuration
+## Project Structure
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+```
+frontend/
+├── public/                  # Static assets
+├── src/
+│   ├── api/                 # API layer — all HTTP calls
+│   │   ├── axiosInstance.js  # Axios base config + auth interceptor
+│   │   ├── shopifyApi.js    # Shopify Storefront API (GraphQL)
+│   │   ├── authApi.js       # Login / register
+│   │   ├── adminApi.js      # Admin dashboard endpoints
+│   │   ├── productApi.js    # Product management (thresholds)
+│   │   ├── orderApi.js      # User order history
+│   │   ├── discountApi.js   # Discount validation & listing
+│   │   ├── checkoutApi.js   # Order placement
+│   │   └── personalizationApi.js  # Recommendations & offers
+│   │
+│   ├── components/
+│   │   ├── cart/
+│   │   │   └── CartDrawer.jsx      # Slide-in cart with discounts
+│   │   ├── layout/
+│   │   │   ├── Navbar.jsx          # Sticky nav + mobile menu
+│   │   │   └── Footer.jsx          # Site footer
+│   │   └── ui/
+│   │       ├── ProductCard.jsx     # Product grid card
+│   │       ├── DiscountBadge.jsx   # Discount label pill
+│   │       ├── StatusBadge.jsx     # Order status pill
+│   │       ├── Spinner.jsx         # Loading spinner
+│   │       ├── ErrorMsg.jsx        # Error banner
+│   │       └── Modal.jsx           # Generic modal
+│   │
+│   ├── pages/
+│   │   ├── HomePage.jsx            # Landing page + product grid
+│   │   ├── ProductsPage.jsx        # Personalized product listing
+│   │   ├── ProductDetailPage.jsx   # Single product + variants
+│   │   ├── LoginPage.jsx           # Authentication
+│   │   ├── RegisterPage.jsx        # Account creation
+│   │   ├── DashboardPage.jsx       # User profile + order history
+│   │   ├── CheckoutPage.jsx        # Shipping + order placement
+│   │   └── AdminDashboardPage.jsx  # Admin analytics + management
+│   │
+│   ├── store/
+│   │   ├── authStore.js     # Auth state (user, token, localStorage)
+│   │   └── cartStore.js     # Cart state (Shopify cart API integration)
+│   │
+│   ├── App.jsx              # Routes + layout shell
+│   ├── main.jsx             # React entry point
+│   └── index.css            # Global styles + animations
+│
+├── index.html               # HTML entry
+├── vite.config.js           # Vite config
+└── package.json
+```
 
+---
 
+## Pages & Features
 
+### Public Pages
+- **Home** — Hero banner, paginated product grid (Shopify default order)
+- **Products** — Personalized for each customer type (guest, new, returning, loyal, risky). Backend recommendations for returning/loyal users. Order-level & product-specific discount display
+- **Product Detail** — Variant selector (size, color), quantity picker, add-to-cart, related products, discount codes
 
-Implemented an admin-customizable low stock threshold.
+### Auth Pages
+- **Login / Register** — JWT authentication, cart merge after login, redirect support
 
-Added a complete email alert system with “mark as read” functionality.
+### Protected Pages
+- **Dashboard** — User profile card, customer type badge, personalized offer, expandable order history
+- **Checkout** — Shipping address form, order summary with discounts, Shopify order creation
+- **Admin Dashboard** — 7 tabs: Overview, Refunds, Customers, Products, Orders, Alerts, Settings. Includes analytics, low-stock alerts, per-product threshold management, Shopify sync
 
-Fully tested the project:
+---
 
-Verified user login and guest-to-user cart merge.
+## Cart System
 
-Tested discount code application and validation in Shopify.
+The cart is managed via **Shopify's Storefront Cart API** (GraphQL):
 
-Confirmed order creation in both Shopify and the project.
+1. `createCart` → Creates a new Shopify cart
+2. `addToCart` → Adds line items by variant ID
+3. `updateCartLine` / `removeFromCart` → Quantity and removal
+4. `applyDiscountCode` / `clearDiscountCodes` → Discount management
 
-Validated webhooks and checked for data duplication.
+Cart ID is persisted in `localStorage`. Discount metadata is also cached for display continuity across page reloads.
 
-Tested API state changes (Shopify API and backend API) for proper error handling.
+---
 
-Project completed successfully.
+## Customer Personalization
 
+Products and discounts are tailored by `customerType`:
 
-implemneted  admin cutomizable low stock threshold
-added a complete email alert system with mark as read
-fully tested project like:
-  verified user login and guest to user cart merge
-  tested discount code appliaction and validation in shopify admin panel
-  confiremed order creation in both shopify and in the project
-  validate webhook and check data duplications
-  tested when fronted state changes api of backend and shopify handle error or not
-project completed sucessfully  
+| Type       | Products Source          | Discounts | Notes                  |
+|------------|--------------------------|-----------|------------------------|
+| guest      | Shopify (best selling)   | None      | Login nudge shown      |
+| new        | Shopify (best selling)   | None      | Welcome banner         |
+| returning  | Backend recommendations  | Yes       | Personalized picks     |
+| loyal      | Backend recommendations  | Yes       | Exclusive rewards      |
+| risky      | Shopify (limited: 6)     | None      | Restricted features    |
+
+---
+
+## Environment Variables
+
+Create a `.env` file in the `frontend/` root:
+
+```env
+VITE_SHOPIFY_STORE_DOMAIN=your-store.myshopify.com
+VITE_SHOPIFY_STOREFRONT_TOKEN=your_storefront_api_token
+VITE_API_BASE_URL=http://localhost:5000/api
+```
+
+---
+
+## Getting Started
+
+```bash
+# Install dependencies
+npm install
+
+# Start dev server (http://localhost:5173)
+npm run dev
+
+# Production build
+npm run build
+
+# Preview production build
+npm run preview
+```
+
+---
+
+## System Design
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                      React Frontend                          │
+│                                                              │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐   │
+│  │ authStore│  │ cartStore│  │  Pages   │  │Components│    │
+│  └────┬─────┘  └────┬─────┘  └────┬─────┘  └──────────┘   │
+│       │              │             │                         │
+│       ▼              ▼             ▼                         │
+│  ┌─────────────────────────────────────┐                    │
+│  │           API Layer (axios)         │                    │
+│  └──────┬──────────────┬───────────────┘                    │
+│         │              │                                     │
+└─────────┼──────────────┼─────────────────────────────────────┘
+          │              │
+          ▼              ▼
+   ┌─────────────┐ ┌──────────────────┐
+   │ Backend API │ │ Shopify Storefront│
+   │ (Express)   │ │ API (GraphQL)     │
+   │ :5000       │ │                   │
+   └─────────────┘ └──────────────────┘
+```
+
+**Data flow:**
+- Product catalog → Shopify Storefront API (GraphQL)
+- Cart management → Shopify Cart API (GraphQL)
+- Auth, orders, discounts, analytics → Backend REST API
+- Personalization & recommendations → Backend with MongoDB data

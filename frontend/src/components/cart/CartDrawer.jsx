@@ -22,21 +22,21 @@ export default function CartDrawer() {
     loading,
   } = useCartStore();
 
-  const { user }  = useAuthStore();
-  const navigate  = useNavigate();
+  const { user } = useAuthStore();
+  const navigate = useNavigate();
 
-  const [code,     setCode]     = useState('');
+  const [code, setCode] = useState('');
   const [checking, setChecking] = useState(''); // 'applying' | 'removing' | ''
 
   // Discount amount = difference Shopify computed (subtotalAmount – totalAmount)
   const discountAmount = Math.max(0, subtotal - total);
-  const currency       = 'NPR';
-  const itemCount      = items.reduce((s, i) => s + i.quantity, 0);
+  const currency = 'NPR';
+  const itemCount = items.reduce((s, i) => s + i.quantity, 0);
 
   // The "active" discount: prefer full data object, fall back to code string
-  const hasDiscount    = discountCodes.length > 0 || appliedDiscountData !== null;
-  const displayCode    = appliedDiscountData?.code || discountCodes[0] || '';
-  const displayDetail  = appliedDiscountData
+  const hasDiscount = discountCodes.length > 0 || appliedDiscountData !== null;
+  const displayCode = appliedDiscountData?.code || discountCodes[0] || '';
+  const displayDetail = appliedDiscountData
     ? appliedDiscountData.discountType === 'percentage'
       ? `${appliedDiscountData.value}% off`
       : `NPR ${appliedDiscountData.value} off`
@@ -127,7 +127,7 @@ export default function CartDrawer() {
             <div className="flex flex-col items-center justify-center h-full text-slate-400 gap-3">
               <HiOutlineShoppingBag size={48} />
               <p className="text-sm">Your cart is empty</p>
-              <Link to="/products" onClick={closeCart} className="text-sm text-indigo-600 hover:underline">
+              <Link to="/products" onClick={closeCart} className="text-sm text-slate-700 hover:underline">
                 Browse products →
               </Link>
             </div>
@@ -148,7 +148,7 @@ export default function CartDrawer() {
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-slate-800 truncate">{product.name}</p>
                   {product.variantTitle && product.variantTitle !== 'Default Title' && (
-                    <p className="text-xs text-indigo-600 font-medium mt-0.5">{product.variantTitle}</p>
+                    <p className="text-xs text-slate-600 font-medium mt-0.5">{product.variantTitle}</p>
                   )}
                   <p className="text-xs text-slate-500 mt-0.5">
                     NPR {product.price.toFixed(2)} each
@@ -207,7 +207,7 @@ export default function CartDrawer() {
                   onChange={e => setCode(e.target.value)}
                   onKeyDown={e => e.key === 'Enter' && handleApply()}
                   placeholder="Discount code"
-                  className="flex-1 text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                  className="flex-1 text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:border-transparent"
                 />
                 <button
                   onClick={handleApply}
@@ -259,7 +259,7 @@ export default function CartDrawer() {
             <button
               onClick={handleCheckout}
               disabled={loading}
-              className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-xl transition-colors disabled:opacity-60"
+              className="w-full bg-slate-800 hover:bg-slate-900 text-white font-semibold py-3 rounded-xl transition-colors disabled:opacity-60"
             >
               {user ? 'Proceed to Checkout' : 'Login to Checkout'}
             </button>

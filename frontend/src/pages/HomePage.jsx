@@ -13,9 +13,9 @@ export default function HomePage() {
 
   const [products, setProducts] = useState([]);
   const [pageInfo, setPageInfo] = useState(null);
-  const [loading,  setLoading]  = useState(true);
-  const [cursors,  setCursors]  = useState([null]); // index 0 = first page (no cursor)
-  const [pageIdx,  setPageIdx]  = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [cursors, setCursors] = useState([null]); // index 0 = first page (no cursor)
+  const [pageIdx, setPageIdx] = useState(0);
 
   // Restore Shopify cart from localStorage on first mount
   useEffect(() => { loadCart(); }, []);
@@ -80,7 +80,7 @@ export default function HomePage() {
         <div className="flex items-center justify-between mb-5">
           <div>
             <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
-              <HiOutlineShoppingBag className="text-indigo-600" size={20} />
+              <HiOutlineShoppingBag className="text-slate-600" size={20} />
               All Products
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
@@ -89,7 +89,7 @@ export default function HomePage() {
           </div>
           <Link
             to="/products"
-            className="text-sm text-indigo-600 hover:text-indigo-800 flex items-center gap-1 font-medium"
+            className="text-sm text-slate-700 hover:text-slate-900 flex items-center gap-1 font-medium"
           >
             See all <HiArrowRight size={14} />
           </Link>

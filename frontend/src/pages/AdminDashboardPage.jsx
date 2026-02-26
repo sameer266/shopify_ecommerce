@@ -18,25 +18,25 @@ import toast from 'react-hot-toast';
 export default function AdminDashboardPage() {
   const { user } = useAuthStore();
 
-  const [stats,     setStats]     = useState(null);
-  const [alerts,    setAlerts]    = useState([]);
-  const [orders,    setOrders]    = useState([]);
-  const [products,  setProducts]  = useState([]);
+  const [stats, setStats] = useState(null);
+  const [alerts, setAlerts] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [products, setProducts] = useState([]);
   const [analytics, setAnalytics] = useState(null);
-  const [loading,   setLoading]   = useState(true);
-  const [syncing,   setSyncing]   = useState(false);
-  const [tab,       setTab]       = useState('overview');
+  const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [tab, setTab] = useState('overview');
 
   // Settings state
-  const [globalThresh,    setGlobalThresh]    = useState(2);
-  const [savingGlobal,    setSavingGlobal]    = useState(false);
-  const [editThreshId,    setEditThreshId]    = useState(null);
-  const [editThreshVal,   setEditThreshVal]   = useState('');
-  const [savingThresh,    setSavingThresh]    = useState(false);
+  const [globalThresh, setGlobalThresh] = useState(2);
+  const [savingGlobal, setSavingGlobal] = useState(false);
+  const [editThreshId, setEditThreshId] = useState(null);
+  const [editThreshVal, setEditThreshVal] = useState('');
+  const [savingThresh, setSavingThresh] = useState(false);
+
+  useEffect(() => { if (user && user.role === 'admin') load(); }, []);
 
   if (!user || user.role !== 'admin') return <Navigate to="/" replace />;
-
-  useEffect(() => { load(); }, []);
 
   const load = async () => {
     setLoading(true);
@@ -48,8 +48,8 @@ export default function AdminDashboardPage() {
         getDashboardAnalytics(),
       ]);
 
-      const a = aRes.data.alerts   || [];
-      const o = oRes.data.orders   || [];
+      const a = aRes.data.alerts || [];
+      const o = oRes.data.orders || [];
       const p = pRes.data.products || [];
       const an = anRes.data;
 
@@ -58,19 +58,19 @@ export default function AdminDashboardPage() {
       setProducts(p);
       setAnalytics(an);
 
-      const paid     = o.filter(x => x.paymentStatus === 'paid');
+      const paid = o.filter(x => x.paymentStatus === 'paid');
       const refunded = o.filter(x => ['refunded', 'partially_refunded'].includes(x.paymentStatus));
-      const gross    = paid.reduce((s, x)     => s + (x.totalAmount || 0), 0);
-      const refAmt   = refunded.reduce((s, x) => s + (x.totalAmount || 0), 0);
+      const gross = paid.reduce((s, x) => s + (x.totalAmount || 0), 0);
+      const refAmt = refunded.reduce((s, x) => s + (x.totalAmount || 0), 0);
       const lowStock = p.filter(x => x.stock <= (x.threshold || 2));
 
       setStats({
-        revenue:      gross - refAmt,
+        revenue: gross - refAmt,
         gross,
-        orders:       o.length,
-        refunds:      refunded.length,
-        refundAmt:    refAmt,
-        lowStock:     lowStock.length,
+        orders: o.length,
+        refunds: refunded.length,
+        refundAmt: refAmt,
+        lowStock: lowStock.length,
         unreadAlerts: a.filter(x => !x.read).length,
       });
     } catch {
@@ -115,7 +115,7 @@ export default function AdminDashboardPage() {
 
   if (loading) return <div className="flex justify-center py-24"><Spinner size="lg" /></div>;
 
-  const topSelling    = [...products].sort((a, b) => b.soldCount - a.soldCount).slice(0, 5);
+  const topSelling = [...products].sort((a, b) => b.soldCount - a.soldCount).slice(0, 5);
   const lowStockItems = products.filter(p => p.stock <= (p.threshold || 2));
 
   const handleGlobalThreshold = async () => {
@@ -152,10 +152,9 @@ export default function AdminDashboardPage() {
   const TABS = ['overview', 'refunds', 'customers', 'products', 'orders', 'alerts', 'settings'];
 
   const TAB_CLS = (t) =>
-    `px-4 py-2 text-sm font-medium rounded-xl transition-colors ${
-      tab === t
-        ? 'bg-indigo-600 text-white'
-        : 'text-slate-600 hover:bg-slate-100'
+    `px-4 py-2 text-sm font-medium rounded-xl transition-colors ${tab === t
+      ? 'bg-slate-800 text-white'
+      : 'text-slate-600 hover:bg-slate-100'
     }`;
 
   return (
@@ -177,7 +176,7 @@ export default function AdminDashboardPage() {
           <button
             onClick={handleSync}
             disabled={syncing}
-            className="flex items-center gap-2 text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl transition-colors disabled:opacity-60"
+            className="flex items-center gap-2 text-sm font-medium bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-xl transition-colors disabled:opacity-60"
           >
             <HiOutlineRefresh size={16} className={syncing ? 'animate-spin' : ''} />
             {syncing ? 'Syncing...' : 'Sync Shopify'}
@@ -188,10 +187,10 @@ export default function AdminDashboardPage() {
       {/* ── Stat Cards ── */}
       {stats && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatCard icon={<HiOutlineCurrencyDollar size={20} />} label="Net Revenue"   value={`NPR ${stats.revenue.toFixed(2)}`}                             color="text-green-600"  bg="bg-green-50" />
-          <StatCard icon={<HiOutlineShoppingBag    size={20} />} label="Total Orders"  value={stats.orders}                                                color="text-blue-600"   bg="bg-blue-50" />
-          <StatCard icon={<HiOutlineRefresh        size={20} />} label="Refunds"       value={`${stats.refunds} (-NPR ${stats.refundAmt.toFixed(0)})`}  color="text-red-600"    bg="bg-red-50" />
-          <StatCard icon={<HiBell                  size={20} />} label="Unread Alerts" value={stats.unreadAlerts}                                        color="text-amber-600"  bg="bg-amber-50" />
+          <StatCard icon={<HiOutlineCurrencyDollar size={20} />} label="Net Revenue" value={`NPR ${stats.revenue.toFixed(2)}`} color="text-green-600" bg="bg-green-50" />
+          <StatCard icon={<HiOutlineShoppingBag size={20} />} label="Total Orders" value={stats.orders} color="text-blue-600" bg="bg-blue-50" />
+          <StatCard icon={<HiOutlineRefresh size={20} />} label="Refunds" value={`${stats.refunds} (-NPR ${stats.refundAmt.toFixed(0)})`} color="text-red-600" bg="bg-red-50" />
+          <StatCard icon={<HiBell size={20} />} label="Unread Alerts" value={stats.unreadAlerts} color="text-amber-600" bg="bg-amber-50" />
         </div>
       )}
 
@@ -222,7 +221,7 @@ export default function AdminDashboardPage() {
                       <p className="text-sm font-medium text-slate-800 truncate">{p.name}</p>
                       <div className="w-full bg-slate-100 rounded-full h-1.5 mt-1">
                         <div
-                          className="bg-indigo-500 h-1.5 rounded-full"
+                          className="bg-slate-500 h-1.5 rounded-full"
                           style={{ width: `${Math.min(100, (p.soldCount / (topSelling[0]?.soldCount || 1)) * 100)}%` }}
                         />
                       </div>
@@ -264,10 +263,10 @@ export default function AdminDashboardPage() {
         <div className="space-y-6">
           {/* Refund summary cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <StatCard icon={<HiTrendingDown size={20} />}          label="Total Refunds"   value={analytics.refundAnalysis.totalRefunds}                                   color="text-red-600"    bg="bg-red-50" />
-            <StatCard icon={<HiOutlineCurrencyDollar size={20} />} label="Refund Amount"   value={`NPR ${(analytics.refundAnalysis.totalRefundAmount || 0).toFixed(2)}`} color="text-orange-600" bg="bg-orange-50" />
-            <StatCard icon={<HiOutlineChartBar size={20} />}       label="Refund Rate"     value={`${analytics.refundAnalysis.refundRate}%`}                          color="text-amber-600"  bg="bg-amber-50" />
-            <StatCard icon={<HiOutlineTag size={20} />}            label="Top Reason"      value={analytics.refundAnalysis.topReason?.reason || 'N/A'}               color="text-slate-600"  bg="bg-slate-100" small />
+            <StatCard icon={<HiTrendingDown size={20} />} label="Total Refunds" value={analytics.refundAnalysis.totalRefunds} color="text-red-600" bg="bg-red-50" />
+            <StatCard icon={<HiOutlineCurrencyDollar size={20} />} label="Refund Amount" value={`NPR ${(analytics.refundAnalysis.totalRefundAmount || 0).toFixed(2)}`} color="text-orange-600" bg="bg-orange-50" />
+            <StatCard icon={<HiOutlineChartBar size={20} />} label="Refund Rate" value={`${analytics.refundAnalysis.refundRate}%`} color="text-amber-600" bg="bg-amber-50" />
+            <StatCard icon={<HiOutlineTag size={20} />} label="Top Reason" value={analytics.refundAnalysis.topReason?.reason || 'N/A'} color="text-slate-600" bg="bg-slate-100" small />
           </div>
 
           {/* Refund reasons */}
@@ -291,8 +290,8 @@ export default function AdminDashboardPage() {
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                    <p className="text-sm font-bold text-slate-700">{r.count} refunds</p>
-                    <p className="text-xs text-slate-400">NPR {(r.totalAmount || 0).toFixed(2)}</p>
+                      <p className="text-sm font-bold text-slate-700">{r.count} refunds</p>
+                      <p className="text-xs text-slate-400">NPR {(r.totalAmount || 0).toFixed(2)}</p>
                     </div>
                   </div>
                 ))}
@@ -480,13 +479,12 @@ export default function AdminDashboardPage() {
                       </td>
                       <td className="px-5 py-3 text-right text-slate-600">NPR {(p.price || 0).toFixed(2)}</td>
                       <td className="px-5 py-3 text-right">
-                        <span className={`font-semibold text-xs px-2 py-0.5 rounded ${
-                          p.stock === 0
-                            ? 'bg-red-100 text-red-700'
-                            : p.stock <= 5
+                        <span className={`font-semibold text-xs px-2 py-0.5 rounded ${p.stock === 0
+                          ? 'bg-red-100 text-red-700'
+                          : p.stock <= 5
                             ? 'bg-orange-100 text-orange-700'
                             : 'bg-green-100 text-green-700'
-                        }`}>
+                          }`}>
                           {p.stock}
                         </span>
                       </td>
@@ -567,13 +565,13 @@ export default function AdminDashboardPage() {
                 min="0"
                 value={globalThresh}
                 onChange={e => setGlobalThresh(e.target.value)}
-                className="w-28 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                className="w-28 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-300"
                 placeholder="e.g. 5"
               />
               <button
                 onClick={handleGlobalThreshold}
                 disabled={savingGlobal}
-                className="flex items-center gap-2 text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-xl transition-colors disabled:opacity-60"
+                className="flex items-center gap-2 text-sm font-medium bg-slate-800 hover:bg-slate-900 text-white px-5 py-2 rounded-xl transition-colors disabled:opacity-60"
               >
                 {savingGlobal ? 'Saving...' : 'Apply to All Products'}
               </button>
@@ -603,11 +601,10 @@ export default function AdminDashboardPage() {
                         <p className="truncate">{p.name}</p>
                       </td>
                       <td className="px-5 py-3 text-right">
-                        <span className={`font-semibold text-xs px-2 py-0.5 rounded ${
-                          p.stock === 0 ? 'bg-red-100 text-red-700'
+                        <span className={`font-semibold text-xs px-2 py-0.5 rounded ${p.stock === 0 ? 'bg-red-100 text-red-700'
                           : p.stock <= (p.threshold || 2) ? 'bg-orange-100 text-orange-700'
-                          : 'bg-green-100 text-green-700'
-                        }`}>{p.stock}</span>
+                            : 'bg-green-100 text-green-700'
+                          }`}>{p.stock}</span>
                       </td>
                       <td className="px-5 py-3 text-right">
                         {editThreshId === p._id ? (
@@ -616,7 +613,7 @@ export default function AdminDashboardPage() {
                             min="0"
                             value={editThreshVal}
                             onChange={e => setEditThreshVal(e.target.value)}
-                            className="w-20 border border-indigo-300 rounded-lg px-2 py-1 text-sm text-right focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                            className="w-20 border border-slate-300 rounded-lg px-2 py-1 text-sm text-right focus:outline-none focus:ring-2 focus:ring-slate-300"
                             autoFocus
                           />
                         ) : (
@@ -629,7 +626,7 @@ export default function AdminDashboardPage() {
                             <button
                               onClick={() => handleSaveThreshold(p._id)}
                               disabled={savingThresh}
-                              className="text-xs font-medium bg-indigo-600 text-white px-3 py-1 rounded-lg hover:bg-indigo-700 disabled:opacity-60"
+                              className="text-xs font-medium bg-slate-800 text-white px-3 py-1 rounded-lg hover:bg-slate-900 disabled:opacity-60"
                             >
                               {savingThresh ? '...' : 'Save'}
                             </button>
@@ -643,7 +640,7 @@ export default function AdminDashboardPage() {
                         ) : (
                           <button
                             onClick={() => { setEditThreshId(p._id); setEditThreshVal(p.threshold ?? 2); }}
-                            className="text-xs text-indigo-600 hover:underline font-medium"
+                            className="text-xs text-slate-700 hover:underline font-medium"
                           >
                             Edit
                           </button>
@@ -666,7 +663,7 @@ export default function AdminDashboardPage() {
           <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
             <span className="font-semibold text-slate-800">System Alerts ({alerts.length})</span>
             {alerts.some(a => !a.read) && (
-              <button onClick={handleMarkAllRead} className="text-xs text-indigo-600 hover:underline font-medium">
+              <button onClick={handleMarkAllRead} className="text-xs text-slate-700 hover:underline font-medium">
                 Mark all read
               </button>
             )}
@@ -716,10 +713,10 @@ function StatCard({ icon, label, value, color, bg, small = false }) {
 
 function CustomerTypeBadge({ type }) {
   const map = {
-    new:       'bg-blue-100 text-blue-700',
+    new: 'bg-blue-100 text-blue-700',
     returning: 'bg-purple-100 text-purple-700',
-    loyal:     'bg-green-100 text-green-700',
-    risky:     'bg-red-100 text-red-700',
+    loyal: 'bg-green-100 text-green-700',
+    risky: 'bg-red-100 text-red-700',
   };
   return (
     <span className={`text-xs font-medium px-2 py-0.5 rounded-full capitalize ${map[type] || 'bg-slate-100 text-slate-500'}`}>
@@ -730,8 +727,8 @@ function CustomerTypeBadge({ type }) {
 
 function TagPill({ label, color = 'slate' }) {
   const colors = {
-    slate:  'bg-slate-100 text-slate-600',
-    indigo: 'bg-indigo-50 text-indigo-600',
+    slate: 'bg-slate-100 text-slate-600',
+    indigo: 'bg-slate-100 text-slate-600',
   };
   return (
     <span className={`inline-flex items-center gap-0.5 text-xs px-2 py-0.5 rounded-full font-medium ${colors[color]}`}>
@@ -743,11 +740,11 @@ function TagPill({ label, color = 'slate' }) {
 
 function AlertIcon({ type }) {
   const map = {
-    stock_low:    { icon: '📦', bg: 'bg-orange-100' },
+    stock_low: { icon: '📦', bg: 'bg-orange-100' },
     refund_spike: { icon: '⚠️', bg: 'bg-red-100' },
-    sales_drop:   { icon: '📉', bg: 'bg-amber-100' },
-    daily_sales:  { icon: '💰', bg: 'bg-green-100' },
-    general:      { icon: 'ℹ️', bg: 'bg-blue-100' },
+    sales_drop: { icon: '📉', bg: 'bg-amber-100' },
+    daily_sales: { icon: '💰', bg: 'bg-green-100' },
+    general: { icon: 'ℹ️', bg: 'bg-blue-100' },
   };
   const { icon, bg } = map[type] || map.general;
   return (

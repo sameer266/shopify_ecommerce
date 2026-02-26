@@ -25,7 +25,7 @@ import {
   clearDiscountCodes,
 } from '../api/shopifyApi';
 
-const CART_ID_KEY      = 'shopify_cart_id';
+const CART_ID_KEY = 'shopify_cart_id';
 const DISCOUNT_DATA_KEY = 'shopify_discount_data';
 
 const loadDiscountData = () => {
@@ -35,19 +35,19 @@ const loadDiscountData = () => {
 
 const useCartStore = create((set, get) => ({
   // ─── State ───────────────────────────────────────────────
-  cartId:             localStorage.getItem(CART_ID_KEY) || null,
-  checkoutUrl:        null,
-  items:              [],
-  subtotal:           0,
-  total:              0,
-  currency:           'USD',
-  discountCodes:      [],
+  cartId: localStorage.getItem(CART_ID_KEY) || null,
+  checkoutUrl: null,
+  items: [],
+  subtotal: 0,
+  total: 0,
+  currency: 'NPR',
+  discountCodes: [],
   appliedDiscountData: loadDiscountData(),  // { code, discountType, value }
-  isOpen:             false,
-  loading:            false,
+  isOpen: false,
+  loading: false,
 
   // ─── Drawer ──────────────────────────────────────────────
-  openCart:  () => set({ isOpen: true }),
+  openCart: () => set({ isOpen: true }),
   closeCart: () => set({ isOpen: false }),
 
   // ─── Load existing Shopify cart on mount ─────────────────
@@ -62,11 +62,11 @@ const useCartStore = create((set, get) => ({
         return;
       }
       set({
-        checkoutUrl:   cart.checkoutUrl,
-        items:         cart.items,
-        subtotal:      cart.subtotal,
-        total:         cart.total,
-        currency:      cart.currency,
+        checkoutUrl: cart.checkoutUrl,
+        items: cart.items,
+        subtotal: cart.subtotal,
+        total: cart.total,
+        currency: cart.currency,
         discountCodes: cart.discountCodes,
       });
     } catch {
@@ -84,7 +84,7 @@ const useCartStore = create((set, get) => ({
     }
     set({ loading: true });
     try {
-      const line   = { merchandiseId: product.variantId, quantity };
+      const line = { merchandiseId: product.variantId, quantity };
       const cartId = get().cartId;
       let cart;
       if (!cartId) {
@@ -95,13 +95,13 @@ const useCartStore = create((set, get) => ({
         cart = await addToCart(cartId, [line]);
       }
       set({
-        items:         cart.items,
-        checkoutUrl:   cart.checkoutUrl,
-        subtotal:      cart.subtotal,
-        total:         cart.total,
-        currency:      cart.currency,
+        items: cart.items,
+        checkoutUrl: cart.checkoutUrl,
+        subtotal: cart.subtotal,
+        total: cart.total,
+        currency: cart.currency,
         discountCodes: cart.discountCodes,
-        loading:       false,
+        loading: false,
       });
     } catch (err) {
       set({ loading: false });
@@ -147,7 +147,7 @@ const useCartStore = create((set, get) => ({
   applyDiscount: async (code, discountData = null) => {
     const cartId = get().cartId;
     if (!cartId) throw new Error('No active cart');
-    const cart    = await applyDiscountCode(cartId, code);
+    const cart = await applyDiscountCode(cartId, code);
     const applied = cart.discountCodes;          // codes Shopify confirmed
     const wasApplied = applied.includes(code);
 
@@ -155,10 +155,10 @@ const useCartStore = create((set, get) => ({
       localStorage.setItem(DISCOUNT_DATA_KEY, JSON.stringify(discountData));
     }
     set({
-      items:               cart.items,
-      subtotal:            cart.subtotal,
-      total:               cart.total,
-      discountCodes:       applied,
+      items: cart.items,
+      subtotal: cart.subtotal,
+      total: cart.total,
+      discountCodes: applied,
       appliedDiscountData: wasApplied ? discountData : get().appliedDiscountData,
     });
     return wasApplied;
@@ -176,10 +176,10 @@ const useCartStore = create((set, get) => ({
     try {
       const cart = await clearDiscountCodes(cartId);
       set({
-        items:               cart.items,
-        subtotal:            cart.subtotal,
-        total:               cart.total,
-        discountCodes:       [],
+        items: cart.items,
+        subtotal: cart.subtotal,
+        total: cart.total,
+        discountCodes: [],
         appliedDiscountData: null,
       });
     } catch {
@@ -193,12 +193,12 @@ const useCartStore = create((set, get) => ({
     localStorage.removeItem(CART_ID_KEY);
     localStorage.removeItem(DISCOUNT_DATA_KEY);
     set({
-      cartId:              null,
-      checkoutUrl:         null,
-      items:               [],
-      subtotal:            0,
-      total:               0,
-      discountCodes:       [],
+      cartId: null,
+      checkoutUrl: null,
+      items: [],
+      subtotal: 0,
+      total: 0,
+      discountCodes: [],
       appliedDiscountData: null,
     });
   },

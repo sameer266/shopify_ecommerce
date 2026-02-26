@@ -29,9 +29,8 @@ function Field({ label, field, required, half, address, errors, onChange }) {
         value={address[field]}
         onChange={e => onChange(field, e.target.value)}
         placeholder={label}
-        className={`w-full text-sm border rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-colors ${
-          errors[field] ? 'border-red-400 bg-red-50' : 'border-slate-200'
-        }`}
+        className={`w-full text-sm border rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:border-transparent transition-colors ${errors[field] ? 'border-red-400 bg-red-50' : 'border-slate-200'
+          }`}
       />
       {errors[field] && (
         <p className="text-xs text-red-500 mt-0.5">{errors[field]}</p>
@@ -54,9 +53,9 @@ export default function CheckoutPage() {
   } = useCartStore();
   const navigate = useNavigate();
 
-  const [address,   setAddress]  = useState(EMPTY_ADDRESS);
-  const [placing,   setPlacing]  = useState(false);
-  const [errors,    setErrors]   = useState({});
+  const [address, setAddress] = useState(EMPTY_ADDRESS);
+  const [placing, setPlacing] = useState(false);
+  const [errors, setErrors] = useState({});
   const [completed, setCompleted] = useState(null);
 
   useEffect(() => {
@@ -70,7 +69,7 @@ export default function CheckoutPage() {
       <div className="max-w-md mx-auto px-4 py-20 text-center">
         <HiOutlineShoppingBag size={48} className="text-slate-300 mx-auto mb-4" />
         <p className="text-slate-500 mb-4">Your cart is empty</p>
-        <Link to="/products" className="text-indigo-600 hover:underline">
+        <Link to="/products" className="text-slate-700 hover:underline">
           Browse products →
         </Link>
       </div>
@@ -78,8 +77,8 @@ export default function CheckoutPage() {
   }
 
   const discountAmount = Math.max(0, subtotal - total);
-  const currency       = 'NPR';
-  const discountCode   = appliedDiscountData?.code || discountCodes[0] || null;
+  const currency = 'NPR';
+  const discountCode = appliedDiscountData?.code || discountCodes[0] || null;
   const discountDetail = appliedDiscountData
     ? appliedDiscountData.discountType === 'percentage'
       ? `${appliedDiscountData.value}% off`
@@ -95,11 +94,11 @@ export default function CheckoutPage() {
   const validate = () => {
     const e = {};
     if (!address.firstName.trim()) e.firstName = 'Required';
-    if (!address.lastName.trim())  e.lastName  = 'Required';
-    if (!address.address1.trim())  e.address1  = 'Required';
-    if (!address.city.trim())      e.city      = 'Required';
-    if (!address.zip.trim())       e.zip       = 'Required';
-    if (!address.country.trim())   e.country   = 'Required';
+    if (!address.lastName.trim()) e.lastName = 'Required';
+    if (!address.address1.trim()) e.address1 = 'Required';
+    if (!address.city.trim()) e.city = 'Required';
+    if (!address.zip.trim()) e.zip = 'Required';
+    if (!address.country.trim()) e.country = 'Required';
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -119,11 +118,11 @@ export default function CheckoutPage() {
               ? ` - ${i.product.variantTitle}`
               : ''),
           quantity: i.quantity,
-          price:    i.product.price,
+          price: i.product.price,
         })),
         shippingAddress: address,
-        discountCode:    discountCode || null,
-        email:           user.email,
+        discountCode: discountCode || null,
+        email: user.email,
       };
 
       const { data } = await placeOrder(payload);
@@ -176,10 +175,10 @@ export default function CheckoutPage() {
           </p>
         </div>
         <div className="flex gap-4 justify-center">
-          <Link to="/products"  className="text-sm text-indigo-600 hover:underline">
+          <Link to="/products" className="text-sm text-slate-700 hover:underline">
             Continue Shopping →
           </Link>
-          <Link to="/dashboard" className="text-sm text-indigo-600 hover:underline">
+          <Link to="/dashboard" className="text-sm text-slate-700 hover:underline">
             View Orders →
           </Link>
         </div>
@@ -203,7 +202,7 @@ export default function CheckoutPage() {
             <div className="flex gap-3">
               <Field label="First Name" field="firstName" required half
                 address={address} errors={errors} onChange={handleField} />
-              <Field label="Last Name"  field="lastName"  required half
+              <Field label="Last Name" field="lastName" required half
                 address={address} errors={errors} onChange={handleField} />
             </div>
 
@@ -214,16 +213,16 @@ export default function CheckoutPage() {
               address={address} errors={errors} onChange={handleField} />
 
             <div className="flex gap-3">
-              <Field label="City"           field="city"     required half
+              <Field label="City" field="city" required half
                 address={address} errors={errors} onChange={handleField} />
               <Field label="State / Province" field="province" half
                 address={address} errors={errors} onChange={handleField} />
             </div>
 
             <div className="flex gap-3">
-              <Field label="ZIP / Postal Code" field="zip"     required half
+              <Field label="ZIP / Postal Code" field="zip" required half
                 address={address} errors={errors} onChange={handleField} />
-              <Field label="Country"           field="country" required half
+              <Field label="Country" field="country" required half
                 address={address} errors={errors} onChange={handleField} />
             </div>
 
@@ -246,7 +245,7 @@ export default function CheckoutPage() {
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-slate-800 truncate">{product.name}</p>
                     {product.variantTitle && product.variantTitle !== 'Default Title' && (
-                      <p className="text-xs text-indigo-600">{product.variantTitle}</p>
+                      <p className="text-xs text-slate-600">{product.variantTitle}</p>
                     )}
                     <p className="text-xs text-slate-400">Qty: {quantity}</p>
                   </div>
@@ -300,7 +299,7 @@ export default function CheckoutPage() {
             <button
               onClick={handlePlaceOrder}
               disabled={placing}
-              className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-semibold py-3 rounded-xl transition-colors flex items-center justify-center gap-2"
+              className="w-full bg-slate-800 hover:bg-slate-900 disabled:opacity-60 text-white font-semibold py-3 rounded-xl transition-colors flex items-center justify-center gap-2"
             >
               {placing ? (
                 <span className="w-5 h-5 border-2 border-white/40 border-t-white rounded-full animate-spin" />

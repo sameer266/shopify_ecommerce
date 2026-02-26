@@ -9,16 +9,16 @@ import DiscountBadge from '../components/ui/DiscountBadge';
 import Spinner from '../components/ui/Spinner';
 
 const TYPE_COLOR = {
-  new:       'bg-blue-100 text-blue-700',
+  new: 'bg-blue-100 text-blue-700',
   returning: 'bg-purple-100 text-purple-700',
-  loyal:     'bg-amber-100 text-amber-700',
-  risky:     'bg-red-100 text-red-700',
+  loyal: 'bg-amber-100 text-amber-700',
+  risky: 'bg-red-100 text-red-700',
 };
 
 export default function DashboardPage() {
   const { user } = useAuthStore();
-  const [orders, setOrders]   = useState([]);
-  const [offer,  setOffer]    = useState(null);
+  const [orders, setOrders] = useState([]);
+  const [offer, setOffer] = useState(null);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(null);
 
@@ -29,7 +29,7 @@ export default function DashboardPage() {
           getMyOrders(),
           getPersonalizedOffer(),
         ]);
-        
+
         setOrders(oRes.data.orders || []);
         setOffer(ofRes.data.offer);
       } catch {
@@ -49,8 +49,8 @@ export default function DashboardPage() {
 
       {/* Profile card */}
       <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 flex flex-col sm:flex-row gap-5">
-        <div className="w-16 h-16 rounded-full bg-indigo-100 flex items-center justify-center shrink-0">
-          <HiUser size={30} className="text-indigo-600" />
+        <div className="w-16 h-16 rounded-full bg-slate-100 flex items-center justify-center shrink-0">
+          <HiUser size={30} className="text-slate-600" />
         </div>
         <div className="space-y-2 flex-1">
           <h2 className="text-xl font-semibold text-slate-800">{user.name}</h2>
@@ -69,11 +69,11 @@ export default function DashboardPage() {
 
       {/* Personalized offer */}
       {offer && (
-        <div className="bg-gradient-to-r from-indigo-50 to-purple-50 border border-indigo-100 rounded-2xl p-5 flex items-center justify-between">
+        <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 flex items-center justify-between">
           <div>
-            <p className="text-xs text-indigo-500 font-semibold uppercase tracking-wide mb-1">Your exclusive offer</p>
+            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wide mb-1">Your exclusive offer</p>
             <p className="text-slate-800 font-semibold text-base">
-              Use code <span className="text-indigo-700 font-bold">{offer.code}</span> for <DiscountBadge discount={offer} />
+              Use code <span className="text-slate-700 font-bold">{offer.code}</span> for <DiscountBadge discount={offer} />
             </p>
             {offer.endDate && (
               <p className="text-xs text-slate-400 mt-0.5">
@@ -87,7 +87,7 @@ export default function DashboardPage() {
       {/* Orders */}
       <div>
         <h2 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
-          <HiShoppingBag className="text-indigo-600" size={20} />
+          <HiShoppingBag className="text-slate-600" size={20} />
           My Orders ({orders.length})
         </h2>
 
@@ -95,7 +95,7 @@ export default function DashboardPage() {
           <div className="text-center py-12 text-slate-400 bg-white rounded-2xl border border-slate-100">
             <HiShoppingBag size={36} className="mx-auto mb-2" />
             <p className="font-medium">No orders yet</p>
-            <Link to="/products" className="text-sm text-indigo-600 hover:underline mt-1 block">
+            <Link to="/products" className="text-sm text-slate-700 hover:underline mt-1 block">
               Start shopping →
             </Link>
           </div>
@@ -117,7 +117,7 @@ export default function DashboardPage() {
                   <div className="flex items-center gap-3">
                     <StatusBadge status={order.paymentStatus} />
                     <StatusBadge status={order.fulfillmentStatus} />
-                    <span className="text-sm font-bold text-slate-900">${parseFloat(order.totalAmount || 0).toFixed(2)}</span>
+                    <span className="text-sm font-bold text-slate-900">NPR {parseFloat(order.totalAmount || 0).toFixed(2)}</span>
                     {expanded === order._id ? <HiOutlineChevronUp size={16} className="text-slate-400" /> : <HiOutlineChevronDown size={16} className="text-slate-400" />}
                   </div>
                 </button>
@@ -132,7 +132,7 @@ export default function DashboardPage() {
                             <p className="font-medium text-slate-700">{item.title || 'Product'}</p>
                             <p className="text-xs text-slate-400">Qty: {item.quantity}</p>
                           </div>
-                          <p className="font-semibold text-slate-800">${parseFloat(item.price * item.quantity).toFixed(2)}</p>
+                          <p className="font-semibold text-slate-800">NPR {parseFloat(item.price * item.quantity).toFixed(2)}</p>
                         </div>
                       ))
                     ) : (
@@ -144,7 +144,7 @@ export default function DashboardPage() {
                       </div>
                     )}
                     <div className="flex justify-end pt-1">
-                      <p className="text-sm font-bold text-slate-900">Total: ${parseFloat(order.totalAmount || 0).toFixed(2)}</p>
+                      <p className="text-sm font-bold text-slate-900">Total: NPR {parseFloat(order.totalAmount || 0).toFixed(2)}</p>
                     </div>
                   </div>
                 )}

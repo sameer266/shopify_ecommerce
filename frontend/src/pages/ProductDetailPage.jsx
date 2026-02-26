@@ -38,12 +38,12 @@ export default function ProductDetailPage() {
   const { handle } = useParams();
   const { addItem, openCart, loading: cartLoading } = useCartStore();
 
-  const [product,         setProduct]         = useState(null);
+  const [product, setProduct] = useState(null);
   const [selectedOptions, setSelectedOptions] = useState({});  // { Size: 'M', Color: 'Red' }
-  const [discounts,       setDiscounts]       = useState([]);
-  const [related,         setRelated]         = useState([]);
-  const [qty,             setQty]             = useState(1);
-  const [loading,         setLoading]         = useState(true);
+  const [discounts, setDiscounts] = useState([]);
+  const [related, setRelated] = useState([]);
+  const [qty, setQty] = useState(1);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -55,7 +55,7 @@ export default function ProductDetailPage() {
 
         if (p) {
           // Pre-select first value for each option group
-          const groups   = buildOptionGroups(p.variants || []);
+          const groups = buildOptionGroups(p.variants || []);
           const defaults = {};
           for (const [name, values] of Object.entries(groups)) {
             defaults[name] = values[0];
@@ -84,8 +84,8 @@ export default function ProductDetailPage() {
   }, [handle]);
 
   // Derive the currently selected variant and option groups
-  const optionGroups    = useMemo(() => buildOptionGroups(product?.variants || []), [product]);
-  const hasOptions      = Object.keys(optionGroups).length > 0;
+  const optionGroups = useMemo(() => buildOptionGroups(product?.variants || []), [product]);
+  const hasOptions = Object.keys(optionGroups).length > 0;
   const selectedVariant = useMemo(
     () => findMatchingVariant(product?.variants || [], selectedOptions),
     [product, selectedOptions]
@@ -120,7 +120,7 @@ export default function ProductDetailPage() {
   if (!product) return (
     <div className="max-w-6xl mx-auto px-4 py-16 text-center">
       <p className="text-slate-500 mb-4">Product not found</p>
-      <Link to="/products" className="text-indigo-600 hover:underline">← Back to products</Link>
+      <Link to="/products" className="text-slate-700 hover:underline">← Back to products</Link>
     </div>
   );
 
@@ -226,10 +226,10 @@ export default function ProductDetailPage() {
                           className={`
                             px-3.5 py-1.5 rounded-lg border text-sm font-medium transition-all
                             ${isSelected
-                              ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
+                              ? 'border-slate-800 bg-slate-800 text-white shadow-sm'
                               : unavailable
                                 ? 'border-slate-200 text-slate-300 cursor-not-allowed line-through'
-                                : 'border-slate-200 text-slate-700 hover:border-indigo-400 hover:text-indigo-600'
+                                : 'border-slate-200 text-slate-700 hover:border-slate-400 hover:text-slate-800'
                             }
                           `}
                         >
@@ -282,7 +282,7 @@ export default function ProductDetailPage() {
               <button
                 onClick={handleAdd}
                 disabled={cartLoading}
-                className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+                className="flex-1 bg-slate-800 hover:bg-slate-900 text-white font-semibold py-3 rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
               >
                 {cartLoading ? (
                   <span className="w-5 h-5 border-2 border-white/40 border-t-white rounded-full animate-spin" />

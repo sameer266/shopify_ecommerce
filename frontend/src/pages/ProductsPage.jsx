@@ -20,76 +20,76 @@ import {
 } from 'react-icons/hi';
 
 import { fetchProducts, fetchProductsByShopifyIds } from '../api/shopifyApi';
-import { getRecommendations }                        from '../api/personalizationApi';
-import { getUserDiscounts }                          from '../api/discountApi';
+import { getRecommendations } from '../api/personalizationApi';
+import { getUserDiscounts } from '../api/discountApi';
 
-import useAuthStore  from '../store/authStore';
-import ProductCard   from '../components/ui/ProductCard';
-import Spinner       from '../components/ui/Spinner';
+import useAuthStore from '../store/authStore';
+import ProductCard from '../components/ui/ProductCard';
+import Spinner from '../components/ui/Spinner';
 
 // ─── Per-type static config ───────────────────────────────────────────────────
 const CONFIGS = {
   guest: {
-    heading:      'Trending & Best Sellers',
-    subheading:   'Our most popular products right now.',
-    icon:         <HiTrendingUp size={20} />,
-    banner:       null,
-    shopifySort:  'BEST_SELLING',
-    useBackend:   false,
+    heading: 'Trending & Best Sellers',
+    subheading: 'Our most popular products right now.',
+    icon: <HiTrendingUp size={20} />,
+    banner: null,
+    shopifySort: 'BEST_SELLING',
+    useBackend: false,
     showDiscounts: false,
-    limited:      false,
+    limited: false,
   },
   new: {
-    heading:      'Best Sellers',
-    subheading:   'Top-selling products loved by our customers.',
-    icon:         <HiTrendingUp size={20} />,
+    heading: 'Best Sellers',
+    subheading: 'Top-selling products loved by our customers.',
+    icon: <HiTrendingUp size={20} />,
     banner: {
-      text:  'Welcome! Explore our most popular products.',
+      text: 'Welcome! Explore our most popular products.',
       style: 'bg-blue-50 border-blue-200 text-blue-800',
     },
-    shopifySort:  'BEST_SELLING',
-    useBackend:   false,
+    shopifySort: 'BEST_SELLING',
+    useBackend: false,
     showDiscounts: false,
-    limited:      false,
+    limited: false,
   },
   returning: {
-    heading:      'Recommended for You',
-    subheading:   'Personalised picks based on your order history.',
-    icon:         <HiOutlineSparkles size={20} />,
+    heading: 'Recommended for You',
+    subheading: 'Personalised picks based on your order history.',
+    icon: <HiOutlineSparkles size={20} />,
     banner: {
-      text:  'Welcome back! Here are personalised picks and special offers.',
+      text: 'Welcome back! Here are personalised picks and special offers.',
       style: 'bg-purple-50 border-purple-200 text-purple-800',
     },
-    shopifySort:  'BEST_SELLING',
-    useBackend:   true,
+    shopifySort: 'BEST_SELLING',
+    useBackend: true,
     showDiscounts: true,
-    limited:      false,
+    limited: false,
   },
   loyal: {
-    heading:      'Exclusive Picks for You',
-    subheading:   'Your loyalty unlocks exclusive products, gifts and discounts.',
-    icon:         <HiGift size={20} />,
+    heading: 'Exclusive Picks for You',
+    subheading: 'Your loyalty unlocks exclusive products, gifts and discounts.',
+    icon: <HiGift size={20} />,
     banner: {
-      text:  "You're a loyal customer! Exclusive discounts and gifts are unlocked.",
+      text: "You're a loyal customer! Exclusive discounts and gifts are unlocked.",
       style: 'bg-amber-50 border-amber-200 text-amber-800',
     },
-    shopifySort:  'BEST_SELLING',
-    useBackend:   true,
+    shopifySort: 'BEST_SELLING',
+    useBackend: true,
     showDiscounts: true,
-    limited:      false,
+    limited: false,
   },
   bad: {
-    heading:      'Available Products',
-    subheading:   'Browse our available selection.',
-    icon:         <HiOutlineSparkles size={20} />,
+    heading: 'Available Products',
+    subheading: 'Browse our available selection.',
+    icon: <HiOutlineSparkles size={20} />,
     banner: {
-      text:  'Some features are currently limited on your account.',
+      text: 'Some features are currently limited on your account.',
       style: 'bg-red-50 border-red-200 text-red-700',
     },
-    shopifySort:  null,
-    useBackend:   false,
+    shopifySort: null,
+    useBackend: false,
     showDiscounts: false,
-    limited:      true,
+    limited: true,
   },
 };
 
@@ -97,18 +97,18 @@ export default function ProductsPage() {
   const { user } = useAuthStore();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const [products,          setProducts]          = useState([]);
+  const [products, setProducts] = useState([]);
   const [productDiscountMap, setProductDiscountMap] = useState({});  // { shopifyProductId: discount[] }
-  const [orderDiscounts,    setOrderDiscounts]    = useState([]);    // discounts with no products
-  const [loading,   setLoading]   = useState(true);
-  const [pageInfo,  setPageInfo]  = useState(null);
-  const [cursors,   setCursors]   = useState([null]);
-  const [pageIdx,   setPageIdx]   = useState(0);
+  const [orderDiscounts, setOrderDiscounts] = useState([]);    // discounts with no products
+  const [loading, setLoading] = useState(true);
+  const [pageInfo, setPageInfo] = useState(null);
+  const [cursors, setCursors] = useState([null]);
+  const [pageIdx, setPageIdx] = useState(0);
 
   const customerType = user?.customerType || 'guest';
-  const cfg          = CONFIGS[customerType] || CONFIGS.guest;
-  const search       = searchParams.get('search') || '';
-  const isLoyal      = customerType === 'loyal';
+  const cfg = CONFIGS[customerType] || CONFIGS.guest;
+  const search = searchParams.get('search') || '';
+  const isLoyal = customerType === 'loyal';
 
   // ─── Load products ────────────────────────────────────────
   const loadPage = useCallback(async (after) => {
@@ -210,7 +210,7 @@ export default function ProductsPage() {
         {/* Title row */}
         <div>
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-            <span className="text-indigo-600">{cfg.icon}</span>
+            <span className="text-slate-600">{cfg.icon}</span>
             {cfg.heading}
           </h1>
           <p className="text-sm text-slate-500 mt-1">{cfg.subheading}</p>
@@ -218,19 +218,17 @@ export default function ProductsPage() {
 
         {/* Order-level discounts — right under the title, nowhere else */}
         {cfg.showDiscounts && orderDiscounts.length > 0 && (
-          <div className={`rounded-xl border px-4 py-3 ${
-            isLoyal
-              ? 'bg-gradient-to-r from-amber-50 to-yellow-50 border-amber-200'
-              : 'bg-purple-50 border-purple-200'
-          }`}>
+          <div className={`rounded-xl border px-4 py-3 ${isLoyal
+            ? 'bg-gradient-to-r from-amber-50 to-yellow-50 border-amber-200'
+            : 'bg-purple-50 border-purple-200'
+            }`}>
             <div className="flex items-center gap-2 mb-2">
               {isLoyal
                 ? <HiGift size={16} className="text-amber-600 shrink-0" />
                 : <HiTicket size={16} className="text-purple-600 shrink-0" />
               }
-              <span className={`text-xs font-semibold uppercase tracking-wide ${
-                isLoyal ? 'text-amber-700' : 'text-purple-700'
-              }`}>
+              <span className={`text-xs font-semibold uppercase tracking-wide ${isLoyal ? 'text-amber-700' : 'text-purple-700'
+                }`}>
                 {isLoyal ? 'Loyalty rewards — apply to any order' : 'Offers — apply at checkout'}
               </span>
             </div>
@@ -239,18 +237,16 @@ export default function ProductsPage() {
               {orderDiscounts.map(d => {
                 const valueLabel =
                   d.discountType === 'percentage' ? `${d.value}% OFF`
-                  : d.discountType === 'fixed'    ? `NPR ${d.value} OFF`
-                  : 'Free Shipping';
+                    : d.discountType === 'fixed' ? `NPR ${d.value} OFF`
+                      : 'Free Shipping';
                 return (
                   <div
                     key={d._id}
-                    className={`flex items-center gap-2 bg-white rounded-lg px-3 py-1.5 border ${
-                      isLoyal ? 'border-amber-200' : 'border-purple-200'
-                    }`}
+                    className={`flex items-center gap-2 bg-white rounded-lg px-3 py-1.5 border ${isLoyal ? 'border-amber-200' : 'border-purple-200'
+                      }`}
                   >
-                    <span className={`text-xs font-bold tracking-wider ${
-                      isLoyal ? 'text-amber-800' : 'text-purple-800'
-                    }`}>
+                    <span className={`text-xs font-bold tracking-wider ${isLoyal ? 'text-amber-800' : 'text-purple-800'
+                      }`}>
                       {d.code || d.name}
                     </span>
                     <span className="text-xs font-semibold bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full">
@@ -290,20 +286,20 @@ export default function ProductsPage() {
             defaultValue={search}
             placeholder="Search products…"
             onKeyDown={e => e.key === 'Enter' && setSearch(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+            className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-400 focus:border-transparent"
           />
         </div>
       )}
 
       {/* Guest login nudge */}
       {!user && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-indigo-50 border border-indigo-100 rounded-xl px-4 py-3">
-          <p className="text-sm text-indigo-700">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 border border-slate-100 rounded-xl px-4 py-3">
+          <p className="text-sm text-slate-700">
             <span className="font-semibold">Sign in</span> for personalised recommendations, exclusive offers and discounts.
           </p>
           <Link
             to="/login?redirect=products"
-            className="text-xs font-semibold bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors whitespace-nowrap self-start sm:self-auto"
+            className="text-xs font-semibold bg-slate-800 text-white px-4 py-2 rounded-lg hover:bg-slate-900 transition-colors whitespace-nowrap self-start sm:self-auto"
           >
             Sign In
           </Link>

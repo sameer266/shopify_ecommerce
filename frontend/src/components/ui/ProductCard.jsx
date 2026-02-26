@@ -61,53 +61,52 @@ export default function ProductCard({ product, discounts = [] }) {
       </div>
 
       {/* Info */}
-   <div className="p-4 flex flex-col flex-1 gap-2">
-  <p className="text-xs text-slate-400 uppercase tracking-wide truncate">
-    {product.vendor || product.tags?.[0] || 'Product'}
-  </p>
+      <div className="p-4 flex flex-col flex-1 gap-2">
+        <p className="text-xs text-slate-400 uppercase tracking-wide truncate">
+          {product.vendor || product.tags?.[0] || 'Product'}
+        </p>
 
-  <h3 className="text-sm font-semibold text-slate-800 line-clamp-2 leading-snug">
-    {product.name}
-  </h3>
+        <h3 className="text-sm font-semibold text-slate-800 line-clamp-2 leading-snug">
+          {product.name}
+        </h3>
 
-  {/* Structured Discount Code Section */}
-  {!isOutOfStock && visibleDiscounts.length > 0 && (
-    <div className="mt-1 space-y-1">
-      {visibleDiscounts.map((d) => (
-        <div
-          key={d._id}
-          className="bg-slate-50 border border-slate-200 rounded-md px-3 py-1.5"
-        >
-          <span className="text-xs text-slate-500 font-medium">
-            Code:
-          </span>{' '}
-          <span className="text-xs font-semibold text-indigo-600">
-            {d.code || d.name}
+        {/* Structured Discount Code Section */}
+        {!isOutOfStock && visibleDiscounts.length > 0 && (
+          <div className="mt-1 space-y-1">
+            {visibleDiscounts.map((d) => (
+              <div
+                key={d._id}
+                className="bg-slate-50 border border-slate-200 rounded-md px-3 py-1.5"
+              >
+                <span className="text-xs text-slate-500 font-medium">
+                  Code:
+                </span>{' '}
+                <span className="text-xs font-semibold text-slate-700">
+                  {d.code || d.name}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="flex items-center justify-between mt-auto pt-2">
+          <span className="text-base font-bold text-slate-900">
+            NPR {product.price.toFixed(2)}
           </span>
+
+          <button
+            onClick={handleAdd}
+            disabled={isOutOfStock || loading}
+            className={`p-2 rounded-lg text-white transition-colors ${isOutOfStock || loading
+              ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+              : 'bg-slate-800 hover:bg-slate-900 active:scale-95'
+              }`}
+            aria-label="Add to cart"
+          >
+            <HiOutlineShoppingBag size={16} />
+          </button>
         </div>
-      ))}
-    </div>
-  )}
-
-  <div className="flex items-center justify-between mt-auto pt-2">
-    <span className="text-base font-bold text-slate-900">
-      NPR {product.price.toFixed(2)}
-    </span>
-
-    <button
-      onClick={handleAdd}
-      disabled={isOutOfStock || loading}
-      className={`p-2 rounded-lg text-white transition-colors ${
-        isOutOfStock || loading
-          ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
-          : 'bg-indigo-600 hover:bg-indigo-700 active:scale-95'
-      }`}
-      aria-label="Add to cart"
-    >
-      <HiOutlineShoppingBag size={16} />
-    </button>
-  </div>
-</div>
+      </div>
     </Link>
   );
 }
